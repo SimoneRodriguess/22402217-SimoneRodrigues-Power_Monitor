@@ -60,6 +60,37 @@ verbatim, in order, including short/failed ones. Date: 2026-12-16.
 
 ---
 
+## Note on gap
+
+- Prompts between P-010 and P-011 (the data-model spec and the decision-ownership
+  instruction) were withheld from this log at the candidate's explicit request; they are
+  captured in substance in `DECISIONS.md` (SD-12…SD-17) instead.
+
+---
+
+### P-011
+> I want you to Log prompts from now on. Paste each raw prompt into PROMPTS.md..then Start
+> Docker Desktop and confirm docker info works.
+> Verify: docker compose up -d --build, open http://localhost:8080, replay the sample feed,
+> and check the worked numbers (Rs 26.1775 for M09, and no overload alert for PKT-004).
+
+### P-012
+> Let's begin building!! The pipeline must be as follows: we have an api that gets all the
+> alerts from the meter...now the meter gives the raw data, validate and normalise the
+> timezones etc. after that we need to be ingesting the data; that is ingesting the raw
+> fields since that is non negotiable. after that we must derive and calculate everything
+> required(we'll go over this in detail in a while....and then all this info should be
+> pushed to the dashboard, as of now there must be different authentications for different
+> people and specializations in their roles according to what the pdf mentioned as well.
+> with this an decisions taken by you apart from this, please mention them to me
+
+---
+
+### P-012
+> explain all the calculations that need to be done in this app, explain what an odometer is and list all the necessary calculations and what must be visible on the dashboard and to whom?(im assuming there must be different things visible to different positions of people in this)
+
+---
+
 ## Failed / corrective exchanges
 
 - **P-003 follow-up (tooling):** the assistant's native PDF reader was unavailable for the

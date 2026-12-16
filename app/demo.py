@@ -1,0 +1,33 @@
+"""The brief's sample messy gateway feed (verbatim), for SEED_DEMO / replay."""
+from datetime import datetime, timezone
+
+from .db import now_iso
+from .pipeline import ingest_items, rebuild, evaluate
+
+SAMPLE_FEED = [
+    {"packet_id": "PKT-001", "meter_id": "EM-01A", "ts": "2026-11-10T06:00:00+05:30", "kw": 0.85, "kwh_total": 1240.10},
+    {"packet_id": "PKT-003", "meter_id": "EM-01A", "ts": "2026-11-10T06:10:00+05:30", "kw": 6.20, "kwh_total": 1241.15},
+    {"packet_id": "PKT-003", "meter_id": "EM-01A", "ts": "2026-11-10T06:10:00+05:30", "kw": 6.20, "kwh_total": 1241.15},  # DUPLICATE
+    {"packet_id": "PKT-004", "meter_id": "EM-01A", "ts": "2026-11-10T06:15:00+05:30", "kw": 17.50, "kwh_total": 1241.70},  # 8s SPIKE
+    {"packet_id": "PKT-005", "meter_id": "EM-01A", "ts": "2026-11-10T06:15:08+05:30", "kw": 6.10, "kwh_total": 1241.72},
+    {"packet_id": "PKT-009", "meter_id": "EM-05A", "ts": "2026-11-10T09:30:00+05:30", "kw": 9.20, "kwh_total": 510.40},
+    {"packet_id": "PKT-010", "meter_id": "EM-05A", "ts": "2026-11-10T09:45:00+05:30", "kw": -999.0, "kwh_total": None},  # FAULT
+    {"packet_id": "PKT-011", "meter_id": "EM-05B", "ts": "2026-11-10T10:05:00+05:30", "kw": 8.90, "kwh_total": 0.45},  # METER SWAP + RESET
+    {"packet_id": "PKT-013", "meter_id": "EM-06A", "ts": "2026-11-10T08:25:00Z", "kw": 11.40, "kwh_total": 820.50},  # UTC + OUT OF ORDER
+    {"packet_id": "PKT-015", "meter_id": "EM-06A", "ts": "2026-11-10T08:15:00Z", "kw": 11.00, "kwh_total": 818.60},
+    {"packet_id": "PKT-016", "meter_id": "EM-09A", "ts": "2026-11-10T17:50:00+05:30", "kw": 8.40, "kwh_total": 400.00},  # CROSSES 18:00 PEAK
+    {"packet_id": "PKT-017", "meter_id": "EM-09A", "ts": "2026-11-10T18:10:00+05:30", "kw": 8.60, "kwh_total": 402.83},
+]
+
+
+def replay(conn, db) -> dict:
+    """Push the sample feed through the normal ingest pipeline (dup/conflict included)."""
+    import json
+    items = SAMPLE_FEED
+    raw_texts = [json.dumps(i) for i in items]
+    received = now_iso()
+    outcomes = ingest_items(conn, items, raw_texts, received)
+    db.audit(conn, "system", "demo_replay", f"{len(outcomes)} packets")
+    rebuild(conn)
+    evaluate(conn)
+    return {"outcomes": outcomes}

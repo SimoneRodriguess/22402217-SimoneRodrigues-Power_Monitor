@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Unit-2 CNC Power & Energy Monitor</title>
+<style>
+  body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f4f6f8;color:#1c2733}
+  header{background:#123c63;color:#fff;padding:10px 18px;display:flex;gap:18px;align-items:center}
+  header h1{font-size:18px;margin:0}
+  nav button{margin-right:6px;padding:6px 12px;border:0;border-radius:6px;cursor:pointer;background:#2b5f93;color:#fff}
+  nav button.on{background:#fff;color:#123c63}
+  #user{margin-left:auto;font-size:13px}
+  main{padding:16px;max-width:1200px;margin:auto}
+  table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
+  th,td{border:1px solid #d7dee6;padding:6px 8px;text-align:left}
+  th{background:#e8eef4}
+  .state-Cutting{color:#0a7a26;font-weight:600}.state-Idle{color:#b06000;font-weight:600}
+  .state-Off{color:#666}.state-NoData{color:#999}
+  .badge{padding:2px 8px;border-radius:10px;font-size:12px}
+  .open{background:#ffd7d7}.ack{background:#dcedff}.res{background:#e6e6e6}
+  .gap{background:#fff3cd}
+  .card{background:#fff;border:1px solid #d7dee6;border-radius:8px;padding:12px;margin-bottom:14px}
+  .hidden{display:none}
+  input,select{padding:4px 6px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>Unit-2 CNC Power & Energy Monitor</h1>
+  <nav id="tabs" class="hidden">
+    <button data-t="dash" class="on">Dashboard</button>
+    <button data-t="alerts">Alerts</button>
+    <button data-t="reports">Reports</button>
+    <button data-t="audit" id="tabAudit">Audit</button>
+    <button id="btnReplay" class="hidden">Replay sample feed</button>
+  </nav>
+  <span id="user"></span>
+</header>
+<main>
+  <div id="login" class="card" style="max-width:420px">
+    <h3>Sign in (plant user id)</h3>
+    <div class="row">
+      <select id="uid">
+        <option value="1111">1111 — Ramesh (supervisor)</option>
+        <option value="2222">2222 — Anitha (supervisor)</option>
+        <option value="3333">3333 — Meenakshi (maintenance)</option>
+        <option value="4444">4444 — Kavitha (manager)</option>
+        <option value="5555">5555 — Prakash (it_admin)</option>
+      </select>
+      <button onclick="doLogin()">Sign in</button>
+    </div>
+  </div>
+
+  <div id="dash" class="hidden">
+    <div class="card"><b>Machine states</b> (interval avg-kW rule, low-confidence >30 min gap)
+      <table id="tblMachines"></table></div>
+  </div>
+
+  <div id="alerts" class="hidden">
+    <div class="card"><b>Inbox</b> (current conditions only — backfilled data never pages)
+      <table id="tblInbox"></table></div>
+    <div class="card"><b>Historical incidents</b><table id="tblIncidents"></table></div>
+  </div>
+
+  <div id="reports" class="hidden">
+    <div class="card row">
+      <label>Date <input type="date" id="rdate" value="2026-11-10"></label>
+      <label>Shift <select id="rshift"><option>A</option><option>B</option><option>C</option></select></label>
+      <button onclick="loadReport()">Show</button>
+      <span id="topW" style="font-size:13px"></span>
+    </div>
+    <div class="card"><table id="tblReport"></table></div>
+  </div>
+
+  <div id="audit" class="hidden">
+    <div class="card"><b>Ingest log</b><table id="tblIngest"></table></div>
+    <div class="card"><b>Quarantine</b><table id="tblQuar"></table></div>
+  </div>
+
+  <div id="ackForm" class="card hidden" style="max-width:520px">
+    <h4>Acknowledge alert #<span id="ackId"></span></h4>
+    <textarea id="rca" rows="3" style="width:100%" placeholder="RCA note, e.g. operator left coolant pump on during tea break"></textarea>
+    <div class="row"><button onclick="ack()">Acknowledge</button><button onclick="hideAck()">Cancel</button></div>
+  </div>
+</main>
+<script>
+let ME=null, tab='dash', beeped=new Set();
+const H=()=>({'X-User-Id':ME.user_id,'Content-Type':'application/json'});
+async function api(p,opt){const r=await fetch(p,{headers:H(),...opt});if(r.status===401){showLogin();throw new Error('unauthorized');}if(!r.ok)throw new Error(await r.text());return r.json();}
+function showLogin(){document.getElementById('login').classList.remove('hidden');document.getElementById('tabs').classList.add('hidden');ME=null;document.getElementById('user').textContent='';}
+async function doLogin(){ME=await api('/login',{method:'POST',body:JSON.stringify({user_id:document.getElementById('uid').value})});document.getElementById('login').classList.add('hidden');document.getElementById('tabs').classList.remove('hidden');document.getElementById('user').textContent=`${ME.name} · ${ME.role}`;document.getElementById('tabAudit').style.display=ME.perms.audit?'':'none';document.getElementById('btnReplay').style.display=ME.perms.replay?'':'none';setTab('dash');}
+document.getElementById('tabs').addEventListener('click',e=>{if(e.target.dataset.t)setTab(e.target.dataset.t);});
+function setTab(t){tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));['dash','alerts','reports','audit'].forEach(x=>document.getElementById(x).classList.toggle('hidden',x!==t));if(t==='dash')loadMachines();if(t==='alerts')loadAlerts();if(t==='reports')loadReport();if(t==='audit')loadAudit();}
+function tbl(el,head,rows){el.innerHTML='<tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>`<td>${c??''}</td>`).join('')+'</tr>').join('');}
+async function loadMachines(){const d=await api('/machines');tbl(document.getElementById('tblMachines'),['Machine','Cell','Type','Rated kW','State','Confidence','Window','Last reading (UTC)'],d.machines.map(m=>[m.machine_id,m.cell,m.type,m.rated_max_kw,`<span class="state-${m.state.replace(' ','')||'NoData'}">${m.state}</span>`,m.low_confidence?'LOW >30min gap':(m.low_confidence===false?'ok':''),m.window,m.last_reading?`${m.last_reading.ts} kw=${m.last_reading.kw}${m.last_reading.fault?' FAULT':''}`:'-']));}
+function alertRows(a,canAck){return [a.id,a.machine_id,a.type,a.first_seen,a.last_seen,`<span class="badge ${a.status==='open'?'open':a.status==='acknowledged'?'ack':'res'}">${a.status}</span> <span class="badge">${a.source}</span>`,a.events.map(e=>e.event+(e.rca_note?` ("${e.rca_note}")`:'')).join('; '),canAck&&a.status==='open'?`<button onclick="showAck(${a.id})">Ack + RCA</button>`:''];}
+async function loadAlerts(){const d=await api('/alerts');const canAck=ME.perms.ack;tbl(document.getElementById('tblInbox'),['#','Machine','Type','First seen','Last seen','Status','Events',''],d.inbox.map(a=>alertRows(a,canAck)));tbl(document.getElementById('tblIncidents'),['#','Machine','Type','First seen','Last seen','Status','Events',''],d.historical_incidents.map(a=>alertRows(a,false)));
+ // sound for new live open alerts (in-app delivery; LAN adapter interface server-side)
+ d.inbox.filter(a=>a.status==='open').forEach(a=>{if(!beeped.has(a.id)){beeped.add(a.id);try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(c.currentTime+.25);}catch(e){}}});}
+function showAck(id){document.getElementById('ackId').textContent=id;document.getElementById('ackForm').classList.remove('hidden');}
+function hideAck(){document.getElementById('ackForm').classList.add('hidden');}
+async function ack(){await api(`/alerts/${document.getElementById('ackId').textContent}/ack`,{method:'POST',body:JSON.stringify({rca_note:document.getElementById('rca').value,user_id:ME.user_id})});hideAck();loadAlerts();}
+async function loadReport(){const date=document.getElementById('rdate').value,shift=document.getElementById('rshift').value;const d=await api(`/reports/shift?date=${date}&shift=${shift}`);const rows=[['<b>Machine</b>','kWh','Raw kWh','Adj kWh','Cost ₹','Raw ₹','Adj ₹','Idle kWh','Idle ₹','Coverage','Gaps (UTC)']].concat(d.machines.map(m=>[m.machine_id+' · '+m.type,m.kwh,m.raw_kwh,m.adjusted_kwh,m.cost,m.raw_cost,m.adjusted_cost,m.idle_kwh,m.idle_cost,m.coverage?`${m.coverage.coverage_pct}%`:'-',(m.gaps||[]).join('<br>')||'-']));tbl(document.getElementById('tblReport'),rows[0],rows.slice(1));
+ const tw=await api(`/reports/top-wasters?date=${date}&shift=${shift}`);document.getElementById('topW').innerHTML='Top wasters: '+(tw.top_wasters.map(t=>`${t.machine_id} (₹${t.idle_cost})`).join(', ')||'—');}
+async function loadAudit(){const d=await api('/audit');tbl(document.getElementById('tblIngest'),['#','packet_id','Outcome','Detail','Received'],d.ingest_log.map(r=>[r.id,r.packet_id,r.outcome,r.detail,r.received_at]));tbl(document.getElementById('tblQuar'),['#','Reason','Payload','Received'],d.quarantine.map(r=>[r.id,r.reason,`<code>${(r.payload||'').slice(0,80)}</code>`,r.received_at]));}
+document.getElementById('btnReplay').onclick=async()=>{await api('/demo/replay',{method:'POST'});alert('Sample feed replayed (duplicates, spike, fault, swap, UTC out-of-order, ToD crossing).');setTab(tab);};
+</script>
+</body>
+</html>
