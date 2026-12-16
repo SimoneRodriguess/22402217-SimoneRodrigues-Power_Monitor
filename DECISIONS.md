@@ -201,3 +201,16 @@ correction trail — side-by-side display satisfies both without one hiding the 
   anything else, and redid the install inside an isolated venv in the temp directory.
   (Lesson: verify the working tree after environment operations.)
 - (Ongoing log — updated as code lands.)
+- **Column-order mismatch in seeding (caught by Docker crash-loop):** `MACHINE_PROFILES`
+  tuples are `(cell, machine, …)` but the INSERT bound the first element to
+  `machine_id`, so every row seeded as `machine_id='C1'` and the second row hit the
+  UNIQUE constraint. Caught by the container restarting; reproduced locally with a
+  minimal script, fixed by reordering at the INSERT site.
+- **`datetime.time` cannot bind to sqlite3 (caught on next startup):** tariff/shift
+  seeds crashed with `ProgrammingError`. Fixed by formatting times as `HH:MM` strings
+  at the seed boundary.
+- **SQL integer-vs-text comparison (caught by missing M05 gap):** a report query compared
+  INTEGER `ts_epoch` against TEXT `valid_from`; SQLite's type ordering makes that always
+  false, so observations vanished and the M05 09:30–10:05 gap never appeared. Caught by
+  the worked-example verification run; fixed by doing the join in Python with epochs.
+  (Lesson: worked examples in the brief are regression tests — run them.)
