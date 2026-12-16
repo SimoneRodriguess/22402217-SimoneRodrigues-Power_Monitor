@@ -2,109 +2,573 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Unit-2 CNC Power & Energy Monitor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unit-2 CNC Power Portal</title>
 <style>
-  body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f4f6f8;color:#1c2733}
-  header{background:#123c63;color:#fff;padding:10px 18px;display:flex;gap:18px;align-items:center}
-  header h1{font-size:18px;margin:0}
-  nav button{margin-right:6px;padding:6px 12px;border:0;border-radius:6px;cursor:pointer;background:#2b5f93;color:#fff}
-  nav button.on{background:#fff;color:#123c63}
-  #user{margin-left:auto;font-size:13px}
-  main{padding:16px;max-width:1200px;margin:auto}
-  table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
-  th,td{border:1px solid #d7dee6;padding:6px 8px;text-align:left}
-  th{background:#e8eef4}
-  .state-Cutting{color:#0a7a26;font-weight:600}.state-Idle{color:#b06000;font-weight:600}
-  .state-Off{color:#666}.state-NoData{color:#999}
-  .badge{padding:2px 8px;border-radius:10px;font-size:12px}
-  .open{background:#ffd7d7}.ack{background:#dcedff}.res{background:#e6e6e6}
-  .gap{background:#fff3cd}
-  .card{background:#fff;border:1px solid #d7dee6;border-radius:8px;padding:12px;margin-bottom:14px}
-  .hidden{display:none}
-  input,select{padding:4px 6px}
-  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  :root{
+    --bg:#0b1220; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
+    --accent:#2563eb; --accent-soft:#eff6ff; --green:#16a34a; --green-soft:#dcfce7;
+    --amber:#d97706; --amber-soft:#fef3c7; --gray:#64748b; --gray-soft:#f1f5f9;
+    --red:#dc2626; --red-soft:#fee2e2; --indigo:#6366f1;
+    --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:#f3f5f9;color:var(--ink);font-size:14px}
+  header{background:linear-gradient(180deg,#0b1220,#162442);color:#fff;padding:12px 22px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;letter-spacing:.2px;white-space:nowrap}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.2)}
+  nav{display:flex;gap:4px;margin-left:8px;flex-wrap:wrap}
+  nav button{border:0;background:transparent;color:#cbd5e1;padding:8px 13px;border-radius:9px;cursor:pointer;font-size:13px;font-weight:600;transition:.15s}
+  nav button:hover{background:rgba(255,255,255,.08);color:#fff}
+  nav button.on{background:#fff;color:#0f172a}
+  #userBox{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px}
+  .userchip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);padding:5px 12px;border-radius:999px}
+  .userchip b{font-weight:600}
+  .ghost{background:transparent;border:1px solid rgba(255,255,255,.25);color:#e2e8f0;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12px}
+  .ghost:hover{background:rgba(255,255,255,.1)}
+  main{padding:22px;max-width:1280px;margin:0 auto}
+  .hidden{display:none!important}
+  /* ---------- login portal ---------- */
+  #loginWrap{min-height:calc(100vh - 100px);display:flex;align-items:center;justify-content:center}
+  .portal{display:grid;grid-template-columns:1.05fr .95fr;width:900px;max-width:96vw;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 24px 70px rgba(15,23,42,.18)}
+  @media(max-width:820px){.portal{grid-template-columns:1fr}}
+  .portal-left{background:radial-gradient(circle at 20% 10%,#1d4ed8 0%,#0b1220 62%);color:#fff;padding:38px 34px;display:flex;flex-direction:column;justify-content:space-between}
+  .portal-left .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;opacity:.95}
+  .portal-left h1{font-size:27px;line-height:1.2;margin:26px 0 10px;font-weight:700}
+  .portal-left p{color:#c7d2fe;font-size:13.5px;line-height:1.65;margin:0}
+  .portal-left ul{list-style:none;padding:0;margin:22px 0 0;font-size:13px;color:#dbeafe;display:grid;gap:9px}
+  .portal-left li::before{content:"✓  ";color:#4ade80;font-weight:700}
+  .portal-left .foot{font-size:11.5px;color:#93c5fd;margin-top:26px}
+  .portal-right{padding:38px 36px;display:flex;flex-direction:column;justify-content:center}
+  .portal-right h2{margin:0 0 4px;font-size:21px}
+  .portal-right .lead{color:var(--muted);margin:0 0 22px;font-size:13.5px}
+  .portal-right label{display:block;font-size:12px;font-weight:600;color:#334155;margin:14px 0 6px;letter-spacing:.2px}
+  .portal-right input{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:11px;font-size:14px;background:#fff;outline:none;transition:.15s}
+  .portal-right input::placeholder{color:#9aa7b8}
+  .portal-right input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .portal-right .hint{font-size:11.5px;color:#9aa7b8;margin-top:7px}
+  .portal-right .cta{width:100%;margin-top:20px;padding:12px;font-size:14.5px;border-radius:11px}
+  #loginErr{color:#b91c1c;font-size:13px;margin-top:12px;min-height:18px}
+  .btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:9px 16px;font-size:13.5px;font-weight:600;cursor:pointer;transition:.15s}
+  .btn:hover{filter:brightness(1.07)}
+  .btn.secondary{background:#eef2f7;color:#1e293b}
+  .btn.small{padding:5px 11px;font-size:12.5px;border-radius:8px}
+  /* ---------- layout ---------- */
+  .grid{display:grid;gap:16px}
+  .stats{grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin-bottom:18px}
+  .stat{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:15px 18px;border-left:4px solid var(--line)}
+  .stat .n{font-size:25px;font-weight:700;line-height:1.1}
+  .stat .l{font-size:12px;color:var(--muted);margin-top:3px;text-transform:uppercase;letter-spacing:.5px}
+  .stat.cutting{border-left-color:var(--green)} .stat.cutting .n{color:var(--green)}
+  .stat.idle{border-left-color:var(--amber)} .stat.idle .n{color:var(--amber)}
+  .stat.off{border-left-color:var(--gray)} .stat.off .n{color:var(--gray)}
+  .stat.nodata{border-left-color:#cbd5e1}
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px;margin-bottom:18px}
+  .card h3{margin:0 0 12px;font-size:15px;font-weight:700}
+  .card .sub{color:var(--muted);font-weight:400;font-size:12.5px;margin-left:6px}
+  .two-col{display:grid;grid-template-columns:1.15fr .85fr;gap:18px;align-items:start}
+  @media(max-width:980px){.two-col{grid-template-columns:1fr}}
+  /* ---------- machine cards ---------- */
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+  .chip{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 13px;cursor:pointer;font-size:12.5px;font-weight:600;color:#334155}
+  .chip.on{background:#0f172a;color:#fff;border-color:#0f172a}
+  .cellblock{margin-bottom:18px}
+  .cellhead{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#475569;margin:0 0 9px}
+  .cellhead .count{background:#e2e8f0;color:#334155;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;letter-spacing:0}
+  .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px}
+  .mcard{background:#fff;border-radius:13px;box-shadow:var(--shadow);padding:13px 15px;border-top:4px solid var(--line)}
+  .mcard.Cutting{border-top-color:var(--green)}
+  .mcard.Idle{border-top-color:var(--amber)}
+  .mcard.Off{border-top-color:var(--gray)}
+  .mcard.NoData{opacity:.72}
+  .mcard .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+  .mcard .id{font-size:16px;font-weight:700}
+  .mcard .type{color:var(--muted);font-size:11.5px}
+  .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700}
+  .pill.Cutting{background:var(--green-soft);color:var(--green)}
+  .pill.Idle{background:var(--amber-soft);color:var(--amber)}
+  .pill.Off{background:var(--gray-soft);color:var(--gray)}
+  .pill.NoData{background:#f1f5f9;color:#94a3b8}
+  .mcard .kw{font-size:21px;font-weight:700;margin:2px 0}
+  .mcard .kw small{font-size:11.5px;color:var(--muted);font-weight:500}
+  .mcard .meta{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:4px}
+  .tag{display:inline-block;background:var(--amber-soft);color:#92400e;border-radius:6px;padding:1px 7px;font-size:10.5px;font-weight:600;margin-top:4px}
+  /* ---------- switches & prefs ---------- */
+  .pref-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .pref-row:last-child{border-bottom:0}
+  .pref-row .t{font-weight:600}
+  .pref-row .d{font-size:12px;color:var(--muted);margin-top:2px}
+  .switch{position:relative;width:46px;height:26px;flex:none}
+  .switch input{opacity:0;width:0;height:0}
+  .slider{position:absolute;inset:0;background:#cbd5e1;border-radius:999px;cursor:pointer;transition:.2s}
+  .slider:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+  .switch input:checked + .slider{background:var(--green)}
+  .switch.night input:checked + .slider{background:var(--indigo)}
+  .switch input:checked + .slider:before{transform:translateX(20px)}
+  .statusbar{font-size:12.5px;padding:9px 12px;border-radius:9px;margin-top:12px;line-height:1.45}
+  .statusbar.ok{background:var(--green-soft);color:#166534}
+  .statusbar.paused{background:var(--amber-soft);color:#92400e}
+  .field{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  .field input,.field select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:#fff}
+  .field label{font-size:12.5px;color:var(--muted);white-space:nowrap}
+  /* ---------- tables ---------- */
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{border-bottom:1px solid var(--line);padding:8px 9px;text-align:left;vertical-align:top}
+  th{background:#f8fafc;color:#475569;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;font-weight:700}
+  tr:hover td{background:#fafcff}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+  .b-open{background:var(--red-soft);color:var(--red)}
+  .b-ack{background:var(--accent-soft);color:var(--accent)}
+  .b-res{background:#e2e8f0;color:#475569}
+  .b-paused{background:var(--amber-soft);color:#92400e}
+  .b-live{background:var(--green-soft);color:#166534}
+  .b-type{background:#eef2ff;color:#4338ca}
+  .empty{color:var(--muted);padding:14px 4px;font-size:13px}
+  .toast{position:fixed;right:20px;bottom:20px;background:#0f172a;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:420px;font-size:13px;z-index:50}
+  .toast.err{background:#7f1d1d}
+  .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:40}
+  .modal{background:#fff;border-radius:16px;padding:22px;width:500px;max-width:94vw;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+  .modal h4{margin:0 0 4px;font-size:16px}
+  .modal textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:13px;min-height:88px;margin:10px 0 14px}
+  pre.report{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:10px;font-size:12px;line-height:1.55;overflow:auto;max-height:260px;white-space:pre-wrap}
+  .gap-cell{color:#92400e;font-size:12px}
+  code{background:#f1f5f9;padding:1px 5px;border-radius:5px;font-size:12px}
+  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .kv .box{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .kv .box .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .kv .box .v{font-size:16px;font-weight:700;margin-top:3px}
 </style>
 </head>
 <body>
 <header>
-  <h1>Unit-2 CNC Power & Energy Monitor</h1>
+  <div class="brand"><span class="dot"></span> Unit-2 CNC Power Portal</div>
   <nav id="tabs" class="hidden">
     <button data-t="dash" class="on">Dashboard</button>
     <button data-t="alerts">Alerts</button>
-    <button data-t="reports">Reports</button>
-    <button data-t="audit" id="tabAudit">Audit</button>
-    <button id="btnReplay" class="hidden">Replay sample feed</button>
+    <button data-t="reports" data-perm="reports">Reports</button>
+    <button data-t="maintenance" data-perm="maintenance">Maintenance</button>
+    <button data-t="audit" data-perm="audit">Audit</button>
+    <button data-t="admin" data-perm="admin">IT Admin</button>
+    <button id="btnReplay" class="hidden" style="color:#93c5fd">Replay sample feed</button>
   </nav>
-  <span id="user"></span>
+  <div id="userBox"></div>
 </header>
 <main>
-  <div id="login" class="card" style="max-width:420px">
-    <h3>Sign in (plant user id)</h3>
-    <div class="row">
-      <select id="uid">
-        <option value="1111">1111 — Ramesh (supervisor)</option>
-        <option value="2222">2222 — Anitha (supervisor)</option>
-        <option value="3333">3333 — Meenakshi (maintenance)</option>
-        <option value="4444">4444 — Kavitha (manager)</option>
-        <option value="5555">5555 — Prakash (it_admin)</option>
-      </select>
-      <button onclick="doLogin()">Sign in</button>
+  <div id="loginWrap">
+    <div class="portal">
+      <div class="portal-left">
+        <div>
+          <div class="logo"><span class="dot" style="width:9px;height:9px;border-radius:50%;background:#4ade80;display:inline-block"></span> UNIT-2 · CNC MONITORING</div>
+          <h1>Power &amp; Energy<br>Monitoring Portal</h1>
+          <p>Trustworthy shift reports and alerts from 12 CNC machines across 3 cells — built on an append-only raw telemetry ledger.</p>
+          <ul>
+            <li>Live floor board: Cutting · Idle · Off</li>
+            <li>Spike-safe overload alerts &amp; idle waste tracking</li>
+            <li>ToD tariff costing in ₹, Decimal-exact</li>
+            <li>Immutable raw data · corrections ledger</li>
+          </ul>
+        </div>
+        <div class="foot">Local plant gateway · LAN-only · Unit-2, Electrical Room</div>
+      </div>
+      <div class="portal-right">
+        <h2>Sign in</h2>
+        <p class="lead">Use your plant portal account.</p>
+        <label for="loginEmail">USERNAME / EMAIL</label>
+        <input id="loginEmail" type="email" autocomplete="username" placeholder="Hint: It's mentioned in the project Readme">
+        <label for="loginPass">PASSWORD</label>
+        <input id="loginPass" type="password" autocomplete="current-password" placeholder="Hint: It's mentioned in the project Readme">
+        <button class="btn cta" id="btnLogin">Sign in to portal</button>
+        <div id="loginErr"></div>
+        <div class="hint" style="margin-top:14px">Hint: It's mentioned in the project Readme</div>
+      </div>
     </div>
   </div>
 
   <div id="dash" class="hidden">
-    <div class="card"><b>Machine states</b> (interval avg-kW rule, low-confidence >30 min gap)
-      <table id="tblMachines"></table></div>
+    <div class="grid stats" id="stats"></div>
+    <div class="two-col">
+      <div class="card" style="margin-bottom:0">
+        <h3>Floor board <span class="sub">all 12 machines grouped by cell · interval avg-kW state</span></h3>
+        <div class="filters" id="filters"></div>
+        <div id="mgrid"></div>
+      </div>
+      <div>
+        <div class="card hidden" id="prefsCard">
+          <h3>Alert controls <span class="sub">manage your inbox &amp; quiet hours</span></h3>
+          <div class="pref-row">
+            <div><div class="t">Live alerts</div><div class="d">Pause/resume in-app alerts &amp; sound</div></div>
+            <label class="switch"><input type="checkbox" id="swAlerts"><span class="slider"></span></label>
+          </div>
+          <div class="pref-row">
+            <div><div class="t">Night mode</div><div class="d">Silence alerts overnight — toggle off in the morning</div></div>
+            <label class="switch night"><input type="checkbox" id="swNight"><span class="slider"></span></label>
+          </div>
+          <div class="field">
+            <label for="prefEmail">Report email</label>
+            <input id="prefEmail" placeholder="placeholder@cnc.com" style="flex:1">
+            <button class="btn small secondary" id="btnSaveEmail">Save</button>
+          </div>
+          <div id="prefStatus" class="statusbar ok">Loading…</div>
+          <div class="field">
+            <button class="btn small" id="btnDigest">Send report now</button>
+            <span class="sub" style="margin-left:0">report of the paused window</span>
+          </div>
+        </div>
+        <div class="card" id="notifsCard">
+          <h3>Recent reports &amp; emails</h3>
+          <div id="notifs"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="alerts" class="hidden">
-    <div class="card"><b>Inbox</b> (current conditions only — backfilled data never pages)
-      <table id="tblInbox"></table></div>
-    <div class="card"><b>Historical incidents</b><table id="tblIncidents"></table></div>
+    <div class="card">
+      <h3>Active alerts inbox <span class="sub">current conditions only — backfilled data never pages</span></h3>
+      <div id="inboxBox"></div>
+    </div>
+    <div class="card">
+      <h3>Acknowledged history <span class="sub">with RCA notes</span></h3>
+      <div id="ackedBox"></div>
+    </div>
+    <div class="card">
+      <h3>Historical incidents <span class="sub">recorded from backfill, not paged</span></h3>
+      <div id="incidentsBox"></div>
+    </div>
   </div>
 
   <div id="reports" class="hidden">
-    <div class="card row">
-      <label>Date <input type="date" id="rdate" value="2026-11-10"></label>
-      <label>Shift <select id="rshift"><option>A</option><option>B</option><option>C</option></select></label>
-      <button onclick="loadReport()">Show</button>
-      <span id="topW" style="font-size:13px"></span>
+    <div class="card">
+      <h3>Shift report <span class="sub">kWh, ToD cost, idle waste, raw vs adjusted, coverage &amp; gaps</span></h3>
+      <div class="filters">
+        <label style="font-size:12.5px;color:var(--muted)">Date <input type="date" id="rdate" value="2026-11-10"></label>
+        <label style="font-size:12.5px;color:var(--muted)">Shift
+          <select id="rshift"><option>A</option><option>B</option><option>C</option></select></label>
+        <button class="btn small" id="btnReport">Show</button>
+        <label style="font-size:12.5px;color:var(--muted)">or ISO week
+          <input id="rweek" placeholder="2026-W46" style="width:100px"></label>
+      </div>
+      <div id="topW" style="font-size:12.5px;margin-bottom:10px"></div>
+      <div class="filters" style="margin-bottom:12px">
+        <button class="btn small" id="btnEmailShift">Email shift report</button>
+        <button class="btn small secondary" id="btnEmailWeekly">Email weekly top 3</button>
+        <span class="sub" style="margin-left:0">Composio → manager@cnc.com (placeholder)</span>
+      </div>
+      <div id="cellBox" style="margin-bottom:14px"></div>
+      <div style="overflow:auto" id="reportBox"></div>
+      <h3 style="margin-top:18px">Manager mail outbox</h3>
+      <div id="managerOutbox"></div>
     </div>
-    <div class="card"><table id="tblReport"></table></div>
+  </div>
+
+  <div id="maintenance" class="hidden">
+    <div class="card">
+      <h3>Meter fault register <span class="sub">−999 / null packets — excluded from energy, always counted</span></h3>
+      <div id="faultBox"></div>
+    </div>
+    <div class="card">
+      <h3>Meter assignment timeline <span class="sub">time-bounded meter ↔ machine identity</span></h3>
+      <div id="assignBox" style="overflow:auto"></div>
+    </div>
+    <div class="card">
+      <h3>Corrections ledger <span class="sub">append-only · who / why / kWh delta · folded into adjusted reports</span></h3>
+      <div class="field">
+        <select id="corrMachine"></select>
+        <input id="corrTs" placeholder="ts (optional) 2026-11-10T09:45:00+05:30" style="flex:1;min-width:170px">
+        <input id="corrDelta" placeholder="kWh delta e.g. 0.50" style="width:130px">
+        <input id="corrReason" placeholder="why (required)" style="flex:1;min-width:150px">
+        <button class="btn small" id="btnCorr">Post correction</button>
+      </div>
+      <div id="corrBox" style="overflow:auto;margin-top:12px"></div>
+    </div>
+    <div class="card">
+      <h3>Ingest anomalies <span class="sub">duplicates · conflicts · quarantine</span></h3>
+      <div id="anomBox" style="overflow:auto"></div>
+    </div>
   </div>
 
   <div id="audit" class="hidden">
-    <div class="card"><b>Ingest log</b><table id="tblIngest"></table></div>
-    <div class="card"><b>Quarantine</b><table id="tblQuar"></table></div>
+    <div class="card"><h3>Ingest log</h3><div id="auditIngest" style="overflow:auto"></div></div>
+    <div class="card"><h3>Quarantine</h3><div id="auditQuar" style="overflow:auto"></div></div>
+    <div class="card"><h3>Audit trail</h3><div id="auditTrail" style="overflow:auto"></div></div>
   </div>
 
-  <div id="ackForm" class="card hidden" style="max-width:520px">
-    <h4>Acknowledge alert #<span id="ackId"></span></h4>
-    <textarea id="rca" rows="3" style="width:100%" placeholder="RCA note, e.g. operator left coolant pump on during tea break"></textarea>
-    <div class="row"><button onclick="ack()">Acknowledge</button><button onclick="hideAck()">Cancel</button></div>
+  <div id="admin" class="hidden">
+    <div class="card"><h3>System health &amp; freshness</h3><div id="adminHealth" class="kv"></div></div>
+    <div class="card"><h3>Users &amp; role permissions</h3><div id="adminUsers" style="overflow:auto"></div></div>
+    <div class="card"><h3>Conflict samples <span class="sub">same packet_id, different payload — first write wins</span></h3><div id="adminConflicts"></div></div>
+    <div class="card"><h3>Raw packet sample <span class="sub">append-only, trigger-protected</span></h3><div id="adminRaw" style="overflow:auto"></div></div>
   </div>
 </main>
+<div id="modalHost"></div>
+
 <script>
-let ME=null, tab='dash', beeped=new Set();
+let ME=null, TAB='dash', MACHINES=[], FILTER='all', beeped=new Set(), PREFS=null;
+const $=id=>document.getElementById(id);
+const can=p=>!!(ME&&Array.isArray(ME.perms)&&ME.perms.includes(p));
 const H=()=>({'X-User-Id':ME?ME.user_id:'','Content-Type':'application/json'});
-async function api(p,opt){const r=await fetch(p,{headers:H(),...opt});if(r.status===401){showLogin();throw new Error('unauthorized');}if(!r.ok)throw new Error(await r.text());return r.json();}
-function showLogin(){document.getElementById('login').classList.remove('hidden');document.getElementById('tabs').classList.add('hidden');ME=null;document.getElementById('user').textContent='';}
-async function doLogin(){try{ME=await api('/login',{method:'POST',body:JSON.stringify({user_id:document.getElementById('uid').value})});}catch(e){document.getElementById('user').textContent='⚠ Login failed: '+e.message;return;}document.getElementById('login').classList.add('hidden');document.getElementById('tabs').classList.remove('hidden');document.getElementById('user').textContent=`${ME.name} · ${ME.role}`;document.getElementById('tabAudit').style.display=ME.perms.audit?'':'none';document.getElementById('btnReplay').style.display=ME.perms.replay?'':'none';setTab('dash');}
-document.getElementById('tabs').addEventListener('click',e=>{if(e.target.dataset.t)setTab(e.target.dataset.t);});
-function setTab(t){tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));['dash','alerts','reports','audit'].forEach(x=>document.getElementById(x).classList.toggle('hidden',x!==t));if(t==='dash')loadMachines();if(t==='alerts')loadAlerts();if(t==='reports')loadReport();if(t==='audit')loadAudit();}
-function tbl(el,head,rows){el.innerHTML='<tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>`<td>${c??''}</td>`).join('')+'</tr>').join('');}
-async function loadMachines(){const d=await api('/machines');tbl(document.getElementById('tblMachines'),['Machine','Cell','Type','Rated kW','State','Confidence','Window','Last reading (UTC)'],d.machines.map(m=>[m.machine_id,m.cell,m.type,m.rated_max_kw,`<span class="state-${m.state.replace(' ','')||'NoData'}">${m.state}</span>`,m.low_confidence?'LOW >30min gap':(m.low_confidence===false?'ok':''),m.window,m.last_reading?`${m.last_reading.ts} kw=${m.last_reading.kw}${m.last_reading.fault?' FAULT':''}`:'-']));}
-function alertRows(a,canAck){return [a.id,a.machine_id,a.type,a.first_seen,a.last_seen,`<span class="badge ${a.status==='open'?'open':a.status==='acknowledged'?'ack':'res'}">${a.status}</span> <span class="badge">${a.source}</span>`,a.events.map(e=>e.event+(e.rca_note?` ("${e.rca_note}")`:'')).join('; '),canAck&&a.status==='open'?`<button onclick="showAck(${a.id})">Ack + RCA</button>`:''];}
-async function loadAlerts(){const d=await api('/alerts');const canAck=ME.perms.ack;tbl(document.getElementById('tblInbox'),['#','Machine','Type','First seen','Last seen','Status','Events',''],d.inbox.map(a=>alertRows(a,canAck)));tbl(document.getElementById('tblIncidents'),['#','Machine','Type','First seen','Last seen','Status','Events',''],d.historical_incidents.map(a=>alertRows(a,false)));
- // sound for new live open alerts (in-app delivery; LAN adapter interface server-side)
- d.inbox.filter(a=>a.status==='open').forEach(a=>{if(!beeped.has(a.id)){beeped.add(a.id);try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(c.currentTime+.25);}catch(e){}}});}
-function showAck(id){document.getElementById('ackId').textContent=id;document.getElementById('ackForm').classList.remove('hidden');}
-function hideAck(){document.getElementById('ackForm').classList.add('hidden');}
-async function ack(){await api(`/alerts/${document.getElementById('ackId').textContent}/ack`,{method:'POST',body:JSON.stringify({rca_note:document.getElementById('rca').value,user_id:ME.user_id})});hideAck();loadAlerts();}
-async function loadReport(){const date=document.getElementById('rdate').value,shift=document.getElementById('rshift').value;const d=await api(`/reports/shift?date=${date}&shift=${shift}`);const rows=[['<b>Machine</b>','kWh','Raw kWh','Adj kWh','Cost ₹','Raw ₹','Adj ₹','Idle kWh','Idle ₹','Coverage','Gaps (UTC)']].concat(d.machines.map(m=>[m.machine_id+' · '+m.type,m.kwh,m.raw_kwh,m.adjusted_kwh,m.cost,m.raw_cost,m.adjusted_cost,m.idle_kwh,m.idle_cost,m.coverage?`${m.coverage.coverage_pct}%`:'-',(m.gaps||[]).join('<br>')||'-']));tbl(document.getElementById('tblReport'),rows[0],rows.slice(1));
- const tw=await api(`/reports/top-wasters?date=${date}&shift=${shift}`);document.getElementById('topW').innerHTML='Top wasters: '+(tw.top_wasters.map(t=>`${t.machine_id} (₹${t.idle_cost})`).join(', ')||'—');}
-async function loadAudit(){const d=await api('/audit');tbl(document.getElementById('tblIngest'),['#','packet_id','Outcome','Detail','Received'],d.ingest_log.map(r=>[r.id,r.packet_id,r.outcome,r.detail,r.received_at]));tbl(document.getElementById('tblQuar'),['#','Reason','Payload','Received'],d.quarantine.map(r=>[r.id,r.reason,`<code>${(r.payload||'').slice(0,80)}</code>`,r.received_at]));}
-document.getElementById('btnReplay').onclick=async()=>{await api('/demo/replay',{method:'POST'});alert('Sample feed replayed (duplicates, spike, fault, swap, UTC out-of-order, ToD crossing).');setTab(tab);};
+async function api(path,opt={}){
+  const r=await fetch(path,{headers:H(),...opt});
+  if(r.status===401){showLogin();throw new Error('session expired');}
+  if(!r.ok){let t=await r.text();try{t=JSON.parse(t).detail||t;}catch(e){} throw new Error(t);}
+  return r.json();
+}
+function toast(msg,isErr){const d=document.createElement('div');d.className='toast'+(isErr?' err':'');d.textContent=msg;document.body.appendChild(d);setTimeout(()=>d.remove(),4200);}
+function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function showLogin(){
+  $('loginWrap').classList.remove('hidden');$('tabs').classList.add('hidden');$('userBox').innerHTML='';ME=null;
+  ['dash','alerts','reports','maintenance','audit','admin'].forEach(x=>$(x).classList.add('hidden'));
+}
+$('btnLogin').onclick=async()=>{
+  $('loginErr').textContent='';
+  const email=$('loginEmail').value.trim(), password=$('loginPass').value;
+  if(!email||!password){$('loginErr').textContent='Enter email and password.';return;}
+  try{ME=await api('/login',{method:'POST',body:JSON.stringify({email,password})});}
+  catch(e){$('loginErr').textContent='Login failed: '+e.message;return;}
+  $('loginWrap').classList.add('hidden');$('tabs').classList.remove('hidden');
+  $('userBox').innerHTML=`<span class="userchip"><b>${esc(ME.name)}</b> · ${esc(ME.role)}</span><button class="ghost" onclick="logout()">Sign out</button>`;
+  document.querySelectorAll('nav button[data-perm]').forEach(b=>b.classList.toggle('hidden',!can(b.dataset.perm)));
+  $('btnReplay').classList.toggle('hidden',!can('replay'));
+  $('prefsCard').classList.toggle('hidden',!can('ack'));
+  $('notifsCard').classList.toggle('hidden',!can('ack'));
+  $('loginPass').value='';
+  setTab('dash');
+};
+$('loginPass').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnLogin').click();});
+function logout(){showLogin();}
+$('tabs').addEventListener('click',e=>{if(e.target.dataset.t)setTab(e.target.dataset.t);});
+function setTab(t){
+  TAB=t;
+  document.querySelectorAll('nav button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  ['dash','alerts','reports','maintenance','audit','admin'].forEach(x=>$(x).classList.toggle('hidden',x!==t));
+  if(t==='dash'){loadMachines();if(can('ack')){loadPrefs();loadNotifs();}}
+  if(t==='alerts')loadAlerts();
+  if(t==='reports')loadReport();
+  if(t==='maintenance')loadMaintenance();
+  if(t==='audit')loadAudit();
+  if(t==='admin')loadAdmin();
+}
+/* ---------------- dashboard ---------------- */
+async function loadMachines(){const d=await api('/machines');MACHINES=d.machines;renderMachines();}
+function renderMachines(){
+  const c={Cutting:0,Idle:0,Off:0,'No data':0};
+  MACHINES.forEach(m=>c[m.state]=(c[m.state]||0)+1);
+  $('stats').innerHTML=`
+    <div class="stat cutting"><div class="n">${c.Cutting}</div><div class="l">Cutting</div></div>
+    <div class="stat idle"><div class="n">${c.Idle}</div><div class="l">Idle</div></div>
+    <div class="stat off"><div class="n">${c.Off}</div><div class="l">Off</div></div>
+    <div class="stat nodata"><div class="n">${c['No data']}</div><div class="l">No data</div></div>`;
+  const f=[['all','All'],['Cutting','Cutting'],['Idle','Idle'],['Off','Off'],['No data','No data']];
+  $('filters').innerHTML=f.map(([k,l])=>`<button class="chip ${FILTER===k?'on':''}" onclick="FILTER='${k}';renderMachines()">${l} (${k==='all'?MACHINES.length:(c[k]||0)})</button>`).join('');
+  const cells=[...new Set(MACHINES.map(m=>m.cell))].sort();
+  $('mgrid').innerHTML=cells.map(cell=>{
+    const list=MACHINES.filter(m=>m.cell===cell&&(FILTER==='all'||m.state===FILTER));
+    if(!list.length)return '';
+    return `<div class="cellblock"><div class="cellhead">Cell ${cell} <span class="count">${list.length} machines</span></div>
+      <div class="mgrid">`+list.map(m=>{
+        const lr=m.last_reading;
+        const kw=lr&&lr.kw!=null?(+lr.kw).toFixed(2):'—';
+        const cls=m.state.replace(' ','');
+        return `<div class="mcard ${cls}">
+          <div class="top"><div><div class="id">${m.machine_id}</div><div class="type">${esc(m.type)}</div></div>
+          <span class="pill ${cls}">${m.state}</span></div>
+          <div class="kw">${kw} <small>kW last</small></div>
+          <div class="meta">Rated ${m.rated_max_kw} kW${lr?` · ${lr.ts.replace('T',' ').replace('Z',' UTC')}`:''}
+            ${lr&&lr.fault?' · <b style="color:#b91c1c">FAULT</b>':''}
+            ${m.window?`<br>window ${m.window.replace('T',' ').replace('Z',' UTC')}`:''}
+            ${m.low_confidence?'<br><span class="tag">low confidence · &gt;30 min gap</span>':''}
+            ${m.stale?'<br><span class="tag">stale reading</span>':''}
+          </div></div>`;
+      }).join('')+'</div></div>';
+  }).join('')||'<div class="empty">No machines match this filter.</div>';
+}
+/* ---------------- prefs ---------------- */
+async function loadPrefs(){
+  PREFS=await api('/me/prefs');
+  $('swAlerts').checked=PREFS.alerts_enabled;$('swNight').checked=PREFS.night_mode;
+  $('prefEmail').value=PREFS.email||'';paintPrefStatus();
+}
+function paintPrefStatus(){
+  const el=$('prefStatus');const paused=(!PREFS.alerts_enabled)||PREFS.night_mode;
+  if(paused){el.className='statusbar paused';
+    el.textContent=(PREFS.night_mode?'Night mode is ON':'Alerts are OFF')+
+      (PREFS.suppressed_since?' — suppressed since '+PREFS.suppressed_since.replace('T',' ').replace('Z',' UTC'):'')+
+      '. New alerts are recorded, not paged. You will get a report email when you re-enable.';}
+  else{el.className='statusbar ok';el.textContent='Paging active — alerts appear in the inbox with sound.';}
+}
+async function applyPrefs(patch,msg){
+  try{const r=await api('/me/prefs',{method:'PUT',body:JSON.stringify(patch)});
+    PREFS=r.prefs;paintPrefStatus();loadNotifs();
+    if(r.digest){toast(`Report ${r.digest.status} → ${r.digest.to} (${r.digest.digest.alert_count} alerts while paused)`);showDigestPreview(r.digest);}
+    else if(msg)toast(msg);
+  }catch(e){toast('Failed: '+e.message,true);loadPrefs();}
+}
+$('swAlerts').onchange=()=>applyPrefs({alerts_enabled:$('swAlerts').checked});
+$('swNight').onchange=()=>applyPrefs({night_mode:$('swNight').checked});
+$('btnSaveEmail').onclick=()=>applyPrefs({email:$('prefEmail').value.trim()},'Email saved');
+$('btnDigest').onclick=async()=>{try{const r=await api('/me/digest',{method:'POST'});toast('Report '+r.status+' → '+r.to);loadNotifs();showDigestPreview(r);}catch(e){toast('Failed: '+e.message,true);}};
+function showDigestPreview(r){
+  const d=r.digest;
+  $('modalHost').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">
+    <h4>${esc(r.subject)}</h4>
+    <div style="color:var(--muted);font-size:12.5px">To ${esc(r.to)} · status: ${esc(r.status)} · ${d.alert_count} alerts</div>
+    <pre class="report" style="margin-top:12px">${esc(d.text)}</pre>
+    <div style="margin-top:12px;text-align:right"><button class="btn" onclick="closeModal()">Close</button></div></div></div>`;
+}
+function closeModal(){$('modalHost').innerHTML='';}
+async function loadNotifs(){
+  const d=await api('/me/notifications');const rows=d.notifications||[];window._notifs=rows;
+  $('notifs').innerHTML=rows.length?`<table><tr><th>When</th><th>Kind</th><th>Subject</th><th>Status</th><th></th></tr>`+
+    rows.map(n=>`<tr><td>${n.created_at.replace('T',' ').replace('Z','')}</td><td>${esc(n.kind)}</td><td>${esc(n.subject)}</td><td><span class="badge ${n.status==='sent'?'b-live':'b-paused'}">${esc(n.status)}</span></td><td><button class="btn small secondary" onclick="viewNotif(${n.id})">View</button></td></tr>`).join('')+'</table>'
+    :'<div class="empty">No reports yet — pause alerts then re-enable, or press “Send report now”.</div>';
+}
+function viewNotif(id){const n=(window._notifs||[]).find(x=>x.id===id);if(!n)return;
+  $('modalHost').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">
+    <h4>${esc(n.subject)}</h4><div style="color:var(--muted);font-size:12.5px">${esc(n.created_at)} · ${esc(n.status)} · ${esc(n.detail||'')}</div>
+    <pre class="report" style="margin-top:12px">${esc(n.body)}</pre>
+    <div style="margin-top:12px;text-align:right"><button class="btn" onclick="closeModal()">Close</button></div></div></div>`;}
+/* ---------------- alerts ---------------- */
+function alertTable(list,canAck){
+  if(!list.length)return '<div class="empty">Nothing here.</div>';
+  return `<table><tr><th>#</th><th>Machine</th><th>Type</th><th>First seen</th><th>Last seen</th><th>Duration</th><th>Status</th><th>Delivery</th><th>RCA note</th><th></th></tr>`+
+  list.map(a=>{
+    const st=a.status==='open'?'b-open':a.status==='acknowledged'?'b-ack':'b-res';
+    const del=a.delivered?'<span class="badge b-live">paged</span>':'<span class="badge b-paused">recorded · not paged</span>';
+    const dmin=Math.max(0,Math.round((new Date(a.last_seen)-new Date(a.first_seen))/60000));
+    return `<tr><td>#${a.id}</td><td><b>${a.machine_id}</b></td><td><span class="badge b-type">${a.type}</span></td>
+      <td>${a.first_seen.replace('T',' ').replace('Z',' UTC')}</td><td>${a.last_seen.replace('T',' ').replace('Z',' UTC')}</td>
+      <td>${dmin} min</td><td><span class="badge ${st}">${a.status}</span></td><td>${del}</td>
+      <td>${a.rca_note?esc(a.rca_note):'—'}</td>
+      <td>${canAck&&a.status==='open'?`<button class="btn small" onclick="openAck(${a.id},'${a.machine_id}','${a.type}')">Acknowledge</button>`:''}</td></tr>`;
+  }).join('')+'</table>';
+}
+async function loadAlerts(){
+  const d=await api('/alerts');
+  const active=d.inbox.filter(a=>a.status==='open');
+  const acked=d.inbox.filter(a=>a.status==='acknowledged');
+  $('inboxBox').innerHTML=alertTable(active,can('ack'));
+  $('ackedBox').innerHTML=alertTable(acked,false);
+  $('incidentsBox').innerHTML=alertTable(d.historical_incidents,false);
+  active.filter(a=>a.delivered).forEach(a=>{
+    if(!beeped.has(a.id)){beeped.add(a.id);try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(c.currentTime+.25);}catch(e){}}
+  });
+}
+function openAck(id,machine,type){
+  $('modalHost').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">
+    <h4>Acknowledge alert #${id}</h4>
+    <div style="color:var(--muted);font-size:12.5px">${machine} · ${type}</div>
+    <textarea id="rcaInput" placeholder="RCA note — e.g. operator left coolant pump on during tea break"></textarea>
+    <div style="text-align:right;display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="submitAck(${id})">Save &amp; acknowledge</button></div></div></div>`;
+  setTimeout(()=>$('rcaInput')&&$('rcaInput').focus(),30);
+}
+async function submitAck(id){
+  const note=$('rcaInput')?$('rcaInput').value.trim():'';
+  if(!note){toast('Please add an RCA note',true);return;}
+  try{await api(`/alerts/${id}/ack`,{method:'POST',body:JSON.stringify({rca_note:note})});closeModal();toast('Alert acknowledged — RCA note saved');loadAlerts();}
+  catch(e){toast('Failed: '+e.message,true);}
+}
+/* ---------------- reports ---------------- */
+async function loadReport(){
+  const date=$('rdate').value,shift=$('rshift').value,week=$('rweek').value.trim();
+  try{
+    const d=await api(`/reports/shift?date=${date}&shift=${shift}`);
+    $('cellBox').innerHTML=`<table><tr><th>Cell roll-up</th><th>kWh</th><th>Cost ₹</th><th>Idle ₹</th></tr>`+
+      Object.entries(d.cells).map(([c,v])=>`<tr><td><b>${c}</b></td><td>${v.kwh}</td><td>₹${v.cost}</td><td>₹${v.idle_cost}</td></tr>`).join('')+'</table>';
+    $('reportBox').innerHTML=`<table><tr><th>Machine</th><th>Cell</th><th>kWh</th><th>Raw kWh</th><th>Adj kWh</th><th>Cost ₹</th><th>Raw ₹</th><th>Adj ₹</th><th>Idle kWh</th><th>Idle ₹</th><th>Coverage</th><th>Gaps (UTC)</th></tr>`+
+      d.machines.map(m=>`<tr><td><b>${m.machine_id}</b> <span style="color:var(--muted)">${esc(m.type)}</span></td><td>${m.cell}</td>
+        <td>${m.kwh}</td><td>${m.raw_kwh}</td><td>${m.adjusted_kwh}</td><td><b>${m.cost}</b></td><td>${m.raw_cost}</td><td>${m.adjusted_cost}</td>
+        <td>${m.idle_kwh}</td><td>${m.idle_cost}</td><td>${m.coverage?m.coverage.coverage_pct+'%':'—'}</td>
+        <td class="gap-cell">${(m.gaps||[]).join('<br>')||'—'}</td></tr>`).join('')+'</table>';
+    const tw=await api(week?`/reports/top-wasters?week=${encodeURIComponent(week)}`:`/reports/top-wasters?date=${date}&shift=${shift}`);
+    $('topW').innerHTML='<b>Top 3 idle wasters:</b> '+(tw.top_wasters.map(t=>`${t.machine_id} — ₹${t.idle_cost} (${t.idle_kwh} kWh)`).join(' · ')||'—');
+    loadManagerOutbox();
+  }catch(e){$('reportBox').innerHTML='<div class="empty">'+esc(e.message)+'</div>';}
+}
+document.getElementById('btnReport').onclick=loadReport;
+async function loadManagerOutbox(){
+  try{
+    const d=await api('/me/notifications');const rows=d.notifications||[];
+    $('managerOutbox').innerHTML=rows.length?`<table><tr><th>When</th><th>Kind</th><th>Subject</th><th>Status</th><th></th></tr>`+
+      rows.map(n=>`<tr><td>${n.created_at.replace('T',' ').replace('Z','')}</td><td>${esc(n.kind)}</td><td>${esc(n.subject)}</td><td><span class="badge ${n.status==='sent'?'b-live':'b-paused'}">${esc(n.status)}</span></td><td><button class="btn small secondary" onclick="mviewNotif(${n.id})">View</button></td></tr>`).join('')+'</table>'
+      :'<div class="empty">No emails yet.</div>';
+    window._mnotifs=rows;
+  }catch(e){$('managerOutbox').innerHTML='<div class="empty">'+esc(e.message)+'</div>';}
+}
+function mviewNotif(id){const n=(window._mnotifs||[]).find(x=>x.id===id);if(!n)return;
+  $('modalHost').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">
+    <h4>${esc(n.subject)}</h4><div style="color:var(--muted);font-size:12.5px">${esc(n.created_at)} · ${esc(n.status)} · ${esc(n.detail||'')}</div>
+    <pre class="report" style="margin-top:12px">${esc(n.body)}</pre>
+    <div style="margin-top:12px;text-align:right"><button class="btn" onclick="closeModal()">Close</button></div></div></div>`;}
+$('btnEmailShift').onclick=async()=>{
+  try{const r=await api('/manager/email-shift',{method:'POST',body:JSON.stringify({date:$('rdate').value,shift:$('rshift').value})});
+    toast(`Shift report ${r.status} → ${r.to}`);showDigestPreview(r);loadManagerOutbox();}
+  catch(e){toast('Failed: '+e.message,true);}
+};
+$('btnEmailWeekly').onclick=async()=>{
+  try{const r=await api('/manager/email-weekly',{method:'POST',body:JSON.stringify({week:$('rweek').value.trim()||null})});
+    toast(`Weekly top-3 ${r.status} → ${r.to}`);showDigestPreview(r);loadManagerOutbox();}
+  catch(e){toast('Failed: '+e.message,true);}
+};
+/* ---------------- maintenance ---------------- */
+async function loadMaintenance(){
+  const [f,a,aud]=await Promise.all([api('/faults'),api('/assignments'),api('/audit')]);
+  $('faultBox').innerHTML=(f.by_meter.length?`<table><tr><th>Meter</th><th>Machine</th><th>Fault count</th></tr>`+f.by_meter.map(r=>`<tr><td>${r.meter_id}</td><td>${r.machine_id||'—'}</td><td><b>${r.count}</b></td></tr>`).join('')+'</table>':'<div class="empty">No fault packets recorded.</div>')+
+    (f.fault_packets.length?`<table style="margin-top:12px"><tr><th>Packet</th><th>Meter</th><th>ts (UTC)</th><th>kw</th><th>kwh_total</th></tr>`+f.fault_packets.map(r=>`<tr><td>${r.packet_id}</td><td>${r.meter_id}</td><td>${r.ts_utc}</td><td>${r.kw??'null'}</td><td>${r.kwh_total??'null'}</td></tr>`).join('')+'</table>':'');
+  $('assignBox').innerHTML=`<table><tr><th>Machine</th><th>Meter</th><th>Valid from</th><th>Valid to</th><th>Scale factor (CT)</th><th>Baseline kWh</th></tr>`+
+    a.assignments.map(r=>`<tr><td><b>${r.machine}</b></td><td>${r.meter_id}</td><td>${r.valid_from}</td><td>${r.valid_to||'open'}</td><td>${r.scale_factor}</td><td>${r.baseline_kwh}</td></tr>`).join('')+'</table>';
+  $('corrMachine').innerHTML=MACHINES.map(m=>`<option>${m.machine_id}</option>`).join('');
+  $('corrBox').innerHTML=aud.corrections.length?`<table><tr><th>#</th><th>Machine</th><th>ts</th><th>kWh delta</th><th>Reason</th><th>By</th><th>At</th><th></th></tr>`+
+    aud.corrections.map(c=>`<tr><td>${c.id}</td><td>${c.machine_id}</td><td>${c.ts_utc||'—'}</td><td>${c.kwh_delta}</td><td>${esc(c.reason)}</td><td>${esc(c.actor)}</td><td>${c.created_at}</td>
+      <td>${can('correct')?`<button class="btn small secondary" onclick="voidCorr(${c.id},'${c.machine_id}','${c.kwh_delta}')">Void</button>`:''}</td></tr>`).join('')+'</table>'
+    :'<div class="empty">No corrections posted.</div>';
+  const bad=aud.ingest_log.filter(r=>r.outcome!=='stored');
+  $('anomBox').innerHTML=(bad.length?`<table><tr><th>#</th><th>packet_id</th><th>Outcome</th><th>Detail</th><th>Received</th></tr>`+bad.map(r=>`<tr><td>${r.id}</td><td>${esc(r.packet_id)}</td><td><span class="badge ${r.outcome==='duplicate'?'b-paused':'b-open'}">${r.outcome}</span></td><td>${esc(r.detail)}</td><td>${r.received_at}</td></tr>`).join('')+'</table>':'<div class="empty">No duplicates or conflicts yet.</div>')+
+    (aud.quarantine.length?`<table style="margin-top:12px"><tr><th>Quarantine #</th><th>Reason</th><th>Payload</th><th>Received</th></tr>`+aud.quarantine.map(r=>`<tr><td>${r.id}</td><td>${esc(r.reason)}</td><td><code>${esc((r.payload||'').slice(0,80))}</code></td><td>${r.received_at}</td></tr>`).join('')+'</table>':'');
+}
+$('btnCorr').onclick=async()=>{
+  const m=$('corrMachine').value,d=$('corrDelta').value.trim(),r=$('corrReason').value.trim(),t=$('corrTs').value.trim();
+  if(!d||!r){toast('Enter kWh delta and reason',true);return;}
+  try{await api('/corrections',{method:'POST',body:JSON.stringify({machine_id:m,ts:t||null,kwh_delta:d,reason:r})});toast('Correction posted');$('corrDelta').value='';$('corrReason').value='';$('corrTs').value='';loadMaintenance();}
+  catch(e){toast('Failed: '+e.message,true);}
+};
+async function voidCorr(id,machine,delta){
+  try{await api('/corrections',{method:'POST',body:JSON.stringify({machine_id:machine,kwh_delta:String(-parseFloat(delta)),reason:'reversing entry (void correction #'+id+')'})});toast('Reversing correction posted');loadMaintenance();}
+  catch(e){toast('Failed: '+e.message,true);}
+}
+/* ---------------- audit ---------------- */
+async function loadAudit(){
+  const d=await api('/audit');
+  $('auditIngest').innerHTML=`<table><tr><th>#</th><th>packet_id</th><th>Outcome</th><th>Detail</th><th>Received</th></tr>`+
+    d.ingest_log.map(r=>`<tr><td>${r.id}</td><td>${esc(r.packet_id)}</td><td><span class="badge ${r.outcome==='stored'?'b-live':r.outcome==='duplicate'?'b-paused':r.outcome==='conflict'?'b-open':'b-res'}">${r.outcome}</span></td><td>${esc(r.detail)}</td><td>${r.received_at}</td></tr>`).join('')+'</table>';
+  $('auditQuar').innerHTML=d.quarantine.length?`<table><tr><th>#</th><th>Reason</th><th>Payload</th><th>Received</th></tr>`+
+    d.quarantine.map(r=>`<tr><td>${r.id}</td><td>${esc(r.reason)}</td><td><code>${esc((r.payload||'').slice(0,90))}</code></td><td>${r.received_at}</td></tr>`).join('')+'</table>'
+    :'<div class="empty">Quarantine is empty.</div>';
+  $('auditTrail').innerHTML=`<table><tr><th>At</th><th>Actor</th><th>Action</th><th>Detail</th></tr>`+
+    d.audit_log.map(r=>`<tr><td>${r.at}</td><td>${esc(r.actor)}</td><td>${esc(r.action)}</td><td>${esc(r.detail)}</td></tr>`).join('')+'</table>';
+}
+/* ---------------- IT admin ---------------- */
+async function loadAdmin(){
+  const [o,aud]=await Promise.all([api('/admin/overview'),api('/audit')]);
+  const h=o.health;
+  $('adminHealth').innerHTML=`
+    <div class="box"><div class="k">Status</div><div class="v" style="color:var(--green)">${esc(h.status)}</div></div>
+    <div class="box"><div class="k">Raw packets</div><div class="v">${h.raw_packets}</div></div>
+    <div class="box"><div class="k">Latest packet (UTC)</div><div class="v" style="font-size:12.5px">${esc(h.latest_packet_utc||'—')}</div></div>
+    <div class="box"><div class="k">Freshness window</div><div class="v">${h.data_freshness_hours} h</div></div>
+    <div class="box"><div class="k">Stored</div><div class="v">${o.ingest_outcomes.stored||0}</div></div>
+    <div class="box"><div class="k">Duplicates</div><div class="v">${o.ingest_outcomes.duplicate||0}</div></div>
+    <div class="box"><div class="k">Conflicts</div><div class="v">${o.ingest_outcomes.conflict||0}</div></div>
+    <div class="box"><div class="k">Quarantine</div><div class="v">${o.quarantine_count}</div></div>
+    <div class="box"><div class="k">Alerts</div><div class="v">${o.alerts_count}</div></div>`;
+  $('adminUsers').innerHTML=`<table><tr><th>ID</th><th>Name</th><th>Role</th><th>Email</th><th>Permissions</th></tr>`+
+    o.users.map(u=>`<tr><td>${u.user_id}</td><td>${esc(u.name)}</td><td>${esc(u.role)}</td><td>${esc(u.email)}</td><td>${u.perms.map(p=>`<span class="badge b-res">${p}</span>`).join(' ')}</td></tr>`).join('')+'</table>';
+  const conf=aud.ingest_log.filter(r=>r.outcome==='conflict');
+  $('adminConflicts').innerHTML=conf.length?`<table><tr><th>packet_id</th><th>Detail</th><th>Received</th></tr>`+conf.map(r=>`<tr><td>${esc(r.packet_id)}</td><td>${esc(r.detail)}</td><td>${r.received_at}</td></tr>`).join('')+'</table>':'<div class="empty">No conflicts recorded yet — replay feed to see duplicate PKT-003 handled.</div>';
+  $('adminRaw').innerHTML=`<div class="empty">Replay sample feed from the header (it_admin) and check Ingest log; raw packets are append-only with UPDATE/DELETE triggers.</div>`;
+}
+$('btnReplay').onclick=async()=>{try{await api('/demo/replay',{method:'POST'});toast('Sample feed replayed');setTab(TAB);}catch(e){toast('Failed: '+e.message,true);}};
 </script>
 </body>
 </html>

@@ -190,6 +190,31 @@ correction trail — side-by-side display satisfies both without one hiding the 
   crossing) are verifiable immediately.
 - Frontend: server-rendered HTML + vanilla JS, no build step — matches the 90-minute slice.
 
+### ADR-012 — Portal login: typed email + shared placeholder password `12345`
+**Decision:** `users` gains `email` + `password` columns; five hardcoded placeholder
+accounts (`supervisor@cnc.com`, `supervisor.anitha@cnc.com`, `maintenance@cnc.com`,
+`manager@cnc.com`, `itadmin@cnc.com`), password `12345` for all, documented in README.
+Login accepts typed email + password; `X-User-Id` remains the API session header.
+**Alternatives:** user-id dropdown (original); real password hashing.
+**Why:** requested portal UX with simple placeholder credentials for the assessment;
+role-based authorization stays server-side per endpoint.
+**Revisit if:** real deployment — hash passwords and issue expiring session tokens.
+
+### ADR-013 — Per-user delivery flags + manager scheduled emails via Composio adapter
+**Decision:** `alert_deliveries(alert_id, user_id, delivered)` records whether each user
+was paged at raise time (each supervisor controls their own pause/night mode). Manager
+emails: end-of-shift report (latest completed shift, idempotent per shift via
+`notification_log.period_key`) and weekly top-3 wasters (previous ISO week, Monday after
+06:00 IST), sent by an asyncio scheduler tick every 30 s plus manual force-send endpoints.
+Adapter uses Composio HTTP API when `COMPOSIO_API_KEY` + `COMPOSIO_CONNECTED_ACCOUNT_ID`
+are set; otherwise logs a queued placeholder in `notification_log`.
+**Alternatives:** per-alert single delivered flag (global — wrong when one supervisor
+pauses and another doesn't); no scheduler (manual only).
+**Why:** allows Ramesh's pause/night-mode to affect only his paging and makes Kavitha's
+shift/weekly emails deterministic and testable with the replayed date.
+**Revisit if:** real Composio account connected (then verify tool payload shape), or
+scheduler needs timezone-safe multi-plant support.
+
 ## Where the AI was wrong (and how I caught it)
 
 - **PDF reading:** the assistant initially could not read the PDF attachment with its
@@ -220,3 +245,23 @@ correction trail — side-by-side display satisfies both without one hiding the 
   Caught by Simone's first manual test of the page; fixed by guarding the header builder
   and surfacing login failures visibly. (Lesson: role-gated UIs need an explicit
   unauthenticated code path, not a shared one.)
+- **`perms` treated as object but serialized as array:** the first UI read
+  `ME.perms.audit` though FastAPI serializes the set to a JSON array, so role tabs would
+  never appear. Caught while adding role-specific tabs; replaced with `ME.perms.includes()`.
+- **Per-user alert delivery:** first attempt used one global `alerts.delivered` flag driven
+  by "all supervisors paused", so Anitha's default prefs blocked Ramesh's pause from taking
+  effect (test showed `delivered=True` while Ramesh was paused). Fixed with
+  `alert_deliveries` per user; digest now counts alerts by raise time (`created_at`).
+- **`KeyError: valid_from_e` in alert evaluation:** the evaluate loop built assignment
+  dicts with `vf`/`vt` while `_assignment_for` expected `valid_from_e`/`valid_to_e`;
+  surfaced when a live ingest ran evaluation. Fixed the key names; rebuild/evaluate share
+  the same shape.
+- **Shared sqlite connection across threads (caught in browser + logs):** after adding the
+  background scheduler, sync FastAPI endpoints (threadpool) and the scheduler (event loop)
+  shared one sqlite3 connection → `InterfaceError: bad parameter or other API misuse` on
+  `/me/notifications` and a spurious 401/UI reset. Fixed with `db.ConnProxy` (thread-local
+  connection, WAL + busy_timeout). (Lesson: background tasks change the threading model —
+  revisit shared resources.)
+- **`top_wasters()` keyword mismatch:** manager shift email called
+  `top_wasters(date=..., shift=...)` while the function parameter is `date_str`; caused
+  400 on `/manager/email-shift`. Caught by the verification script; fixed to positional call.

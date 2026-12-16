@@ -93,6 +93,61 @@ verbatim, in order, including short/failed ones. Date: 2026-12-16.
 ### P-012
 > explain all the calculations that need to be done in this app, explain what an odometer is and list all the necessary calculations and what must be visible on the dashboard and to whom?(im assuming there must be different things visible to different positions of people in this)
 
+### P-014
+> ow do you compute kWh accurately when kwh_total resets to zero mid-shift, packets arrive out of order (PKT-015 after PKT-013), or duplicate packet_ids arrive?
+> How do you model the time-bounded mapping between meter_id and machine_id so M05 seamlessly aggregates EM-05A (before 10:00) and EM-05B (after 10:00)?
+> How do you allocate energy and cost for an interval crossing a ToD tariff boundary (17:50 to 18:10) or a shift boundary (21:50 to 22:10)?
+> How do you prevent false overload alerts on 8-second startup spikes while still catching genuine sustained overloads or 15-minute idle waste? have we answered these yet?
+
+### P-015
+> for ramesh now, he needs to know what machines are cutting, idle and off....so we will
+> give him options in his dashboard which say to enable alerts or to disable alerts.....have
+> a night mode toggle button that is toggleable so that he wont be spammed at night; he can
+> ytoggle this when required... can we spin up composio and connect it with his email(a
+> placeholder for now) that gives an update to him whenever he switches off his alrts? like
+> a complete report.... during the time that he switched off the alerts and if he toggled
+> night mode then in the morning. also when he acknowledges an alertrs add an RCA note and
+> save it....better to have this logged in the db as well
+
+### P-016
+> also make the entire ui better....his dashborad must have cards or atleast something that
+> looks good when visiting and not a government website feel; make it practical as well;
+> there shouldnt be a huge tradeoff because of the graphics but make the presentation nice.
+
+### P-017
+> Supervisor — Ramesh, Anitha	Live floor board: all 12 machines grouped by cell with state
+> (Cutting / Idle / Off), current kW, last reading time, low-confidence/stale badge; active
+> alerts inbox with sound; alert details (machine, type, first/last seen, duration);
+> history of acknowledged alerts with RCA notes; live idle >15 min and trip alerts
+> View, acknowledge alert with RCA note
+> Maintenance — Meenakshi	Everything supervisors see, plus: meter health / fault register
+> (fault packet counts, −999/null readings), ingest anomalies (duplicates, conflicts,
+> quarantine), meter assignment timeline (e.g. M05: EM-05A → EM-05B at 10:00, CT scale
+> factor, baseline), energy & peak-vs-time reports excluding faults, coverage % and
+> unmetered gaps (e.g. M05 09:30–10:05), corrections ledger (post correction with who/why),
+> raw vs adjusted comparison, audit trail	View, ack, post corrections
+> Manager — Kavitha	Per-shift, per-cell, per-machine reports: total kWh, cost by ToD band
+> (Peak/Normal/Off-Peak), idle waste kWh + ₹, top 3 energy-wasting machines per shift/week,
+> cell roll-ups, raw vs adjusted side by side, coverage %, trend/peak kW; no operational
+> alert-noise focus	View, audit/report views; no ack, no corrections
+> IT Admin — Prakash	System health (/health, raw packet count), ingest log
+> (stored/duplicate/conflict/invalid), quarantine, conflict samples, user/role permissions,
+> data freshness; everything above as admin; replay/demo feed control...make the sign in
+> better....in the readme you can add the 12345 as password for everyone but make the logins
+> typeaBLE... make the input or user account as supervisor@cnc.com(fake placeholders,
+> hardcode them for each position) and have a 12345 easy type password for each that you
+> mention in the readme...in the username; this is a portal btws so make it look like a good
+> portal with a good login page etc. and in the user name and password in grey write Hint:
+> It's mentioned in the project Readme...aLL THESE LOGINS must be in the readme!
+
+### P-018
+> Even for for kavita...avitha, Plant Manager (email)
+> "Give me trustworthy per-shift and per-cell numbers: total kWh, energy cost under
+> Time-of-Day tariffs (Peak/Normal/Off  peak), and idle waste (kWh and rupees burned while
+> idle). Show me the top 3 energy-wasting machines per shift/week. this give her this info
+> via a composio integration of mails triggered every shift. and a separate email of the
+> top 3 triggered every week.
+
 ---
 
 ## Failed / corrective exchanges

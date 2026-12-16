@@ -220,13 +220,29 @@ def _ensure_alert(conn, machine_id, type_, first_seen, last_seen, fresh_cutoff):
         conn.execute("UPDATE alerts SET last_seen=? WHERE id=?", (last_seen, row["id"]))
         return
     fresh = last_seen >= fresh_cutoff
+    delivered = 0
+    if fresh:
+        from .notifications import paging_suppressed
+        delivered = 0 if paging_suppressed(conn) else 1
     cur = conn.execute(
-        "INSERT INTO alerts (machine_id, type, first_seen, last_seen, status, source, created_at)"
-        " VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO alerts (machine_id, type, first_seen, last_seen, status, source, created_at, delivered)"
+        " VALUES (?,?,?,?,?,?,?,?)",
         (machine_id, type_, first_seen, last_seen,
-         "open" if fresh else "resolved", "live" if fresh else "incident", now_iso()))
+         "open" if fresh else "resolved", "live" if fresh else "incident", now_iso(), delivered))
+    alert_id = cur.lastrowid
     conn.execute("INSERT INTO alert_events (alert_id, event, actor, rca_note, at) VALUES (?,?,?,?,?)",
-                 (cur.lastrowid, "opened", "system", None, now_iso()))
+                 (alert_id, "opened", "system", None, now_iso()))
+    # per-user delivery flags at raise time (each supervisor controls their own paging)
+    for u in conn.execute(
+            "SELECT u.user_id, p.alerts_enabled, p.night_mode FROM users u"
+            " LEFT JOIN user_prefs p ON p.user_id = u.user_id"
+            " WHERE u.role IN ('supervisor','maintenance','it_admin')").fetchall():
+        enabled = 1 if u["alerts_enabled"] is None else u["alerts_enabled"]
+        night = 0 if u["night_mode"] is None else u["night_mode"]
+        udelivered = 1 if (fresh and enabled == 1 and night == 0) else 0
+        conn.execute(
+            "INSERT OR REPLACE INTO alert_deliveries (alert_id, user_id, delivered, at) VALUES (?,?,?,?)",
+            (alert_id, u["user_id"], udelivered, now_iso()))
 
 
 def evaluate(conn):
@@ -244,13 +260,14 @@ def evaluate(conn):
             vf = int(datetime.fromisoformat(r["valid_from"].replace("Z", "+00:00")).timestamp())
             vt = int(datetime.fromisoformat(r["valid_to"].replace("Z", "+00:00")).timestamp()) if r["valid_to"] else None
             assignments.setdefault(r["meter_id"], []).append(
-                {"id": r["id"], "machine_id": r["machine_id"], "vf": vf, "vt": vt})
+                {"id": r["id"], "machine_id": r["machine_id"],
+                 "valid_from_e": vf, "valid_to_e": vt})
         for meter, assigns in assignments.items():
             readings = [p for p in conn.execute(
                 "SELECT * FROM raw_packets WHERE meter_id=? AND is_fault=0 ORDER BY ts_epoch", (meter,))
                 if (a := _assignment_for(assigns, p["ts_epoch"]))]
             for a in assigns:
-                rs = [p for p in readings if a["vf"] <= p["ts_epoch"] and (a["vt"] is None or p["ts_epoch"] < a["vt"])]
+                rs = [p for p in readings if a["valid_from_e"] <= p["ts_epoch"] and (a["valid_to_e"] is None or p["ts_epoch"] < a["valid_to_e"])]
                 if not rs:
                     continue
                 m = machines[a["machine_id"]]

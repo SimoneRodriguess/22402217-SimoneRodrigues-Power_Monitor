@@ -38,12 +38,14 @@ MACHINE_PROFILES = [
     ("C3", "M12", "HMC-500", "18.5", "0.20", "2.20"),
 ]
 
+# (user_id, name, role, email, password) — hardcoded placeholder portal logins
+# (password 12345 for everyone; documented in README.md)
 USERS = [
-    ("1111", "Ramesh", "supervisor"),
-    ("2222", "Anitha", "supervisor"),
-    ("3333", "Meenakshi", "maintenance"),
-    ("4444", "Kavitha", "manager"),
-    ("5555", "Prakash", "it_admin"),
+    ("1111", "Ramesh", "supervisor", "supervisor@cnc.com", "12345"),
+    ("2222", "Anitha", "supervisor", "supervisor.anitha@cnc.com", "12345"),
+    ("3333", "Meenakshi", "maintenance", "maintenance@cnc.com", "12345"),
+    ("4444", "Kavitha", "manager", "manager@cnc.com", "12345"),
+    ("5555", "Prakash", "it_admin", "itadmin@cnc.com", "12345"),
 ]
 
 # Time-bounded meter <-> machine identity (SD-06 / ADR-005).
