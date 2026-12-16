@@ -157,6 +157,20 @@ verbatim, in order, including short/failed ones. Date: 2026-12-16.
 > Also do not over engineer the solutions, ensure good coding practices are followed and
 > that the fixes do not cause regressions in the code that already exists
 
+### P-021
+> "voding" → coding; "bacakend" → backend; "keeping in mid" → keeping in mind; "an api that
+> gives the logs" → "an ingest API that receives meter logs"; "logic" punctuation in the
+> stakeholder sentence.only fix this
+
+### P-022
+> Two different email flows, not one.
+> Supervisor digest → Ramesh/Anitha pausing alerts or toggling night mode off triggers a
+> report email of alerts/events during the silenced period.
+> Manager reports → Kavitha gets an end-of-shift report at each shift boundary and a weekly
+> top-3 energy-wasters email (Monday after 06:00 IST), unrelated to alert silencing. Your
+> sentence blends these; split them.  it's role-based views, only add these and keep it as is.
+> push as writeup.md file
+
 ---
 
 ## Failed / corrective exchanges
