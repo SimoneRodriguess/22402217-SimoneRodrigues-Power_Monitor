@@ -214,3 +214,9 @@ correction trail — side-by-side display satisfies both without one hiding the 
   false, so observations vanished and the M05 09:30–10:05 gap never appeared. Caught by
   the worked-example verification run; fixed by doing the join in Python with epochs.
   (Lesson: worked examples in the brief are regression tests — run them.)
+- **Login button dead in the UI (caught by Simone clicking Sign in):** the shared request
+  helper built headers from the session object *before* the session existed
+  (`ME.user_id` with `ME = null`), so a TypeError silently killed the click handler.
+  Caught by Simone's first manual test of the page; fixed by guarding the header builder
+  and surfacing login failures visibly. (Lesson: role-gated UIs need an explicit
+  unauthenticated code path, not a shared one.)

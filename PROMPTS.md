@@ -84,6 +84,10 @@ verbatim, in order, including short/failed ones. Date: 2026-12-16.
 > people and specializations in their roles according to what the pdf mentioned as well.
 > with this an decisions taken by you apart from this, please mention them to me
 
+### P-013
+> *(screenshot of the dashboard signed in as Ramesh, machine states table rendered —
+> confirming the login fix works)*
+
 ---
 
 ### P-012

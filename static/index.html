@@ -86,10 +86,10 @@
 </main>
 <script>
 let ME=null, tab='dash', beeped=new Set();
-const H=()=>({'X-User-Id':ME.user_id,'Content-Type':'application/json'});
+const H=()=>({'X-User-Id':ME?ME.user_id:'','Content-Type':'application/json'});
 async function api(p,opt){const r=await fetch(p,{headers:H(),...opt});if(r.status===401){showLogin();throw new Error('unauthorized');}if(!r.ok)throw new Error(await r.text());return r.json();}
 function showLogin(){document.getElementById('login').classList.remove('hidden');document.getElementById('tabs').classList.add('hidden');ME=null;document.getElementById('user').textContent='';}
-async function doLogin(){ME=await api('/login',{method:'POST',body:JSON.stringify({user_id:document.getElementById('uid').value})});document.getElementById('login').classList.add('hidden');document.getElementById('tabs').classList.remove('hidden');document.getElementById('user').textContent=`${ME.name} · ${ME.role}`;document.getElementById('tabAudit').style.display=ME.perms.audit?'':'none';document.getElementById('btnReplay').style.display=ME.perms.replay?'':'none';setTab('dash');}
+async function doLogin(){try{ME=await api('/login',{method:'POST',body:JSON.stringify({user_id:document.getElementById('uid').value})});}catch(e){document.getElementById('user').textContent='⚠ Login failed: '+e.message;return;}document.getElementById('login').classList.add('hidden');document.getElementById('tabs').classList.remove('hidden');document.getElementById('user').textContent=`${ME.name} · ${ME.role}`;document.getElementById('tabAudit').style.display=ME.perms.audit?'':'none';document.getElementById('btnReplay').style.display=ME.perms.replay?'':'none';setTab('dash');}
 document.getElementById('tabs').addEventListener('click',e=>{if(e.target.dataset.t)setTab(e.target.dataset.t);});
 function setTab(t){tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));['dash','alerts','reports','audit'].forEach(x=>document.getElementById(x).classList.toggle('hidden',x!==t));if(t==='dash')loadMachines();if(t==='alerts')loadAlerts();if(t==='reports')loadReport();if(t==='audit')loadAudit();}
 function tbl(el,head,rows){el.innerHTML='<tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>`<td>${c??''}</td>`).join('')+'</tr>').join('');}
