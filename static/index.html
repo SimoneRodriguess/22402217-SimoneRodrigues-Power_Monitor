@@ -228,7 +228,7 @@
       <div id="inboxBox"></div>
     </div>
     <div class="card">
-      <h3>Acknowledged history <span class="sub">with RCA notes</span></h3>
+      <h3>Acknowledged / resolved history <span class="sub">with RCA notes</span></h3>
       <div id="ackedBox"></div>
     </div>
     <div class="card">
@@ -445,7 +445,7 @@ function alertTable(list,canAck){
 async function loadAlerts(){
   const d=await api('/alerts');
   const active=d.inbox.filter(a=>a.status==='open');
-  const acked=d.inbox.filter(a=>a.status==='acknowledged');
+  const acked=d.inbox.filter(a=>a.status!=='open');
   $('inboxBox').innerHTML=alertTable(active,can('ack'));
   $('ackedBox').innerHTML=alertTable(acked,false);
   $('incidentsBox').innerHTML=alertTable(d.historical_incidents,false);
@@ -513,6 +513,7 @@ $('btnEmailWeekly').onclick=async()=>{
 };
 /* ---------------- maintenance ---------------- */
 async function loadMaintenance(){
+  if(!MACHINES.length){MACHINES=(await api('/machines')).machines;}
   const [f,a,aud]=await Promise.all([api('/faults'),api('/assignments'),api('/audit')]);
   $('faultBox').innerHTML=(f.by_meter.length?`<table><tr><th>Meter</th><th>Machine</th><th>Fault count</th></tr>`+f.by_meter.map(r=>`<tr><td>${r.meter_id}</td><td>${r.machine_id||'—'}</td><td><b>${r.count}</b></td></tr>`).join('')+'</table>':'<div class="empty">No fault packets recorded.</div>')+
     (f.fault_packets.length?`<table style="margin-top:12px"><tr><th>Packet</th><th>Meter</th><th>ts (UTC)</th><th>kw</th><th>kwh_total</th></tr>`+f.fault_packets.map(r=>`<tr><td>${r.packet_id}</td><td>${r.meter_id}</td><td>${r.ts_utc}</td><td>${r.kw??'null'}</td><td>${r.kwh_total??'null'}</td></tr>`).join('')+'</table>':'');
@@ -534,7 +535,7 @@ $('btnCorr').onclick=async()=>{
   catch(e){toast('Failed: '+e.message,true);}
 };
 async function voidCorr(id,machine,delta){
-  try{await api('/corrections',{method:'POST',body:JSON.stringify({machine_id:machine,kwh_delta:String(-parseFloat(delta)),reason:'reversing entry (void correction #'+id+')'})});toast('Reversing correction posted');loadMaintenance();}
+  try{await api(`/corrections/${id}/void`,{method:'POST'});toast('Reversing correction posted');loadMaintenance();}
   catch(e){toast('Failed: '+e.message,true);}
 }
 /* ---------------- audit ---------------- */

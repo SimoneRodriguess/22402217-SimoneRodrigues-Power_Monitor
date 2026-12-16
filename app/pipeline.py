@@ -2,7 +2,7 @@
 import json
 import threading
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from .config import (
     ALERT_RULES, CUT_BOUNDARY_IST_TIMES, IST,
@@ -49,15 +49,32 @@ def ingest_items(conn, items: list, raw_texts: list, received_at: str) -> list[d
                 conn.execute("INSERT INTO quarantine (payload, reason, received_at) VALUES (?,?,?)",
                              (raw_text, "missing packet_id", received_at)); conn.commit()
                 outcomes.append({"outcome": "invalid", "detail": "missing packet_id"}); continue
+            if not item.get("meter_id"):
+                conn.execute("INSERT INTO quarantine (payload, reason, received_at) VALUES (?,?,?)",
+                             (raw_text, "missing meter_id", received_at)); conn.commit()
+                outcomes.append({"packet_id": str(pid), "outcome": "invalid", "detail": "missing meter_id"}); continue
             try:
                 ts = parse_ts(str(item["ts"]))
             except Exception as e:
                 conn.execute("INSERT INTO quarantine (payload, reason, received_at) VALUES (?,?,?)",
                              (raw_text, f"bad timestamp: {e}", received_at)); conn.commit()
-                outcomes.append({"outcome": "invalid", "detail": f"bad timestamp: {e}"}); continue
+                outcomes.append({"packet_id": str(pid), "outcome": "invalid", "detail": f"bad timestamp: {e}"}); continue
             kw = item.get("kw"); kwh = item.get("kwh_total")
-            kw_d = Decimal(str(kw)) if kw is not None else None
-            kwh_d = Decimal(str(kwh)) if kwh is not None else None
+            try:
+                kw_d = Decimal(str(kw)) if kw is not None and not isinstance(kw, bool) else None
+                kwh_d = Decimal(str(kwh)) if kwh is not None and not isinstance(kwh, bool) else None
+                if kw is not None and kw_d is None:
+                    raise InvalidOperation("kw must be numeric or null")
+                if kwh is not None and kwh_d is None:
+                    raise InvalidOperation("kwh_total must be numeric or null")
+                if kw_d is not None and not kw_d.is_finite():
+                    raise InvalidOperation("kw must be finite")
+                if kwh_d is not None and not kwh_d.is_finite():
+                    raise InvalidOperation("kwh_total must be finite")
+            except Exception as e:
+                conn.execute("INSERT INTO quarantine (payload, reason, received_at) VALUES (?,?,?)",
+                             (raw_text, f"non-numeric reading: {e}", received_at)); conn.commit()
+                outcomes.append({"packet_id": str(pid), "outcome": "invalid", "detail": f"non-numeric reading: {e}"}); continue
             c = canon(item)
             row = conn.execute("SELECT payload_canon FROM raw_packets WHERE packet_id=?", (str(pid),)).fetchone()
             if row is not None:
@@ -157,9 +174,15 @@ def rebuild(conn):
                         break
                     if p["is_fault"]:
                         faults_since += 1
+                        if p["kw"] is None:
+                            kind = "kw_null"
+                        elif Decimal(p["kw"]) < 0:
+                            kind = "negative_kw"
+                        else:
+                            kind = "kwh_null"
                         conn.execute(
                             "INSERT INTO fault_events (meter_id, machine_id, ts_utc, ts_epoch, kind) VALUES (?,?,?,?,?)",
-                            (meter, a["machine_id"], p["ts_utc"], p["ts_epoch"], "kw_fault" if p["kw"] is not None else "kwh_null"))
+                            (meter, a["machine_id"], p["ts_utc"], p["ts_epoch"], kind))
                         continue
                     if prev is None:
                         prev, faults_since = p, 0  # first valid reading establishes the reference
@@ -212,14 +235,22 @@ def rebuild(conn):
 
 # ---------------------------------------------------------------- alerts (SD-09/10/14)
 
-def _ensure_alert(conn, machine_id, type_, first_seen, last_seen, fresh_cutoff):
+def _ensure_alert(conn, machine_id, type_, first_seen, last_seen, fresh_cutoff, current_end=True):
     row = conn.execute(
         "SELECT * FROM alerts WHERE machine_id=? AND type=? AND status IN ('open','acknowledged')",
         (machine_id, type_)).fetchone()
     if row is not None:
         conn.execute("UPDATE alerts SET last_seen=? WHERE id=?", (last_seen, row["id"]))
         return
-    fresh = last_seen >= fresh_cutoff
+    # Only a run that reaches the latest reading is a live (page-able) condition; a run
+    # already broken by a later reading is recorded as a historical incident (SD-10).
+    fresh = bool(current_end) and last_seen >= fresh_cutoff
+    if not fresh:
+        dup = conn.execute(
+            "SELECT id FROM alerts WHERE machine_id=? AND type=? AND source='incident'"
+            " AND first_seen=? AND last_seen=?", (machine_id, type_, first_seen, last_seen)).fetchone()
+        if dup is not None:
+            return  # same historical incident already recorded (evaluate is not idempotent otherwise)
     delivered = 0
     if fresh:
         from .notifications import paging_suppressed
@@ -245,6 +276,20 @@ def _ensure_alert(conn, machine_id, type_, first_seen, last_seen, fresh_cutoff):
             (alert_id, u["user_id"], udelivered, now_iso()))
 
 
+def _resolve_live(conn, machine_id, type_, clear):
+    """Resolve an open/acknowledged live alert once its condition has cleared."""
+    if not clear:
+        return
+    row = conn.execute(
+        "SELECT id FROM alerts WHERE machine_id=? AND type=? AND source='live'"
+        " AND status IN ('open','acknowledged')", (machine_id, type_)).fetchone()
+    if row is None:
+        return
+    conn.execute("UPDATE alerts SET status='resolved' WHERE id=?", (row["id"],))
+    conn.execute("INSERT INTO alert_events (alert_id, event, actor, rca_note, at) VALUES (?,?,?,?,?)",
+                 (row["id"], "resolved", "system", None, now_iso()))
+
+
 def evaluate(conn):
     """Current-conditions alerting; historical windows become recorded incidents (SD-10)."""
     with LOCK:
@@ -256,6 +301,7 @@ def evaluate(conn):
         cutoff = data_cutoff if latest else fresh_cutoff
         machines = {r["machine_id"]: r for r in conn.execute("SELECT * FROM machines")}
         assignments = {}
+        latest_by_machine = {}
         for r in conn.execute("SELECT * FROM meter_assignments ORDER BY valid_from"):
             vf = int(datetime.fromisoformat(r["valid_from"].replace("Z", "+00:00")).timestamp())
             vt = int(datetime.fromisoformat(r["valid_to"].replace("Z", "+00:00")).timestamp()) if r["valid_to"] else None
@@ -266,6 +312,11 @@ def evaluate(conn):
             readings = [p for p in conn.execute(
                 "SELECT * FROM raw_packets WHERE meter_id=? AND is_fault=0 ORDER BY ts_epoch", (meter,))
                 if (a := _assignment_for(assigns, p["ts_epoch"]))]
+            for p in readings:
+                mid = _assignment_for(assigns, p["ts_epoch"])["machine_id"]
+                cur = latest_by_machine.get(mid)
+                if cur is None or p["ts_epoch"] > cur[0]:
+                    latest_by_machine[mid] = (p["ts_epoch"], Decimal(p["kw"]))
             for a in assigns:
                 rs = [p for p in readings if a["valid_from_e"] <= p["ts_epoch"] and (a["valid_to_e"] is None or p["ts_epoch"] < a["valid_to_e"])]
                 if not rs:
@@ -281,7 +332,8 @@ def evaluate(conn):
                     if p is not None and kw > rated:
                         run.append(p); continue
                     if len(run) >= 2 and (run[-1]["ts_epoch"] - run[0]["ts_epoch"]) >= ALERT_RULES["overload_sustain_s"]:
-                        _ensure_alert(conn, a["machine_id"], "overload", run[0]["ts_utc"], run[-1]["ts_utc"], cutoff)
+                        _ensure_alert(conn, a["machine_id"], "overload", run[0]["ts_utc"], run[-1]["ts_utc"],
+                                      cutoff, current_end=(p is None))
                     run = []
                 # Idle > 15 min: consecutive readings in idle band (SD-14)
                 run = []
@@ -290,7 +342,8 @@ def evaluate(conn):
                     if p is not None and off_thr <= kw <= idle_max:
                         run.append(p); continue
                     if len(run) >= 2 and (run[-1]["ts_epoch"] - run[0]["ts_epoch"]) >= ALERT_RULES["idle_minutes"] * 60:
-                        _ensure_alert(conn, a["machine_id"], "idle", run[0]["ts_utc"], run[-1]["ts_utc"], cutoff)
+                        _ensure_alert(conn, a["machine_id"], "idle", run[0]["ts_utc"], run[-1]["ts_utc"],
+                                      cutoff, current_end=(p is None))
                     run = []
             # Meter fault: N consecutive faults (SD-14)
             faults = list(conn.execute(
@@ -303,8 +356,17 @@ def evaluate(conn):
                     a = _assignment_for(assigns, run[0]["ts_epoch"])
                     mid = a["machine_id"] if a else None
                     if mid:
-                        _ensure_alert(conn, mid, "meter_fault", run[0]["ts_utc"], run[-1]["ts_utc"], cutoff)
+                        _ensure_alert(conn, mid, "meter_fault", run[0]["ts_utc"], run[-1]["ts_utc"],
+                                      cutoff, current_end=(p is None))
                 run = []
+        # Resolve live alerts whose condition has cleared (data-relative latest reading).
+        for mid, (_te, kw) in latest_by_machine.items():
+            m = machines[mid]
+            off_thr = Decimal(m["off_threshold_kw"]); idle_max = Decimal(m["idle_max_kw"])
+            rated = Decimal(m["rated_max_kw"])
+            hyst = rated * ALERT_RULES["overload_hysteresis"]
+            _resolve_live(conn, mid, "idle", clear=(kw < off_thr or kw > idle_max))
+            _resolve_live(conn, mid, "overload", clear=(kw <= hyst))
         # Trip: odometer reset on an active meter (SD-14). A reset from a swapped meter ID is
         # never a trip: EM-05B's first reading merely establishes a new reference (no delta).
         for iv in conn.execute("SELECT * FROM energy_intervals WHERE flags LIKE '%reset_start%'"):

@@ -265,3 +265,23 @@ scheduler needs timezone-safe multi-plant support.
 - **`top_wasters()` keyword mismatch:** manager shift email called
   `top_wasters(date=..., shift=...)` while the function parameter is `date_str`; caused
   400 on `/manager/email-shift`. Caught by the verification script; fixed to positional call.
+- **Bugbot audit fixes (independent re-check of calculations/functionality):**
+  - ingest accepted non-numeric/boolean readings → could 500 on `Decimal`; now validation
+    quarantines invalid numeric values and missing `meter_id` (null `kwh_total` remains a
+    valid *fault* packet by design).
+  - repeated evaluation could insert duplicate historical incident rows (status resolved
+    is outside the partial unique index); added incident dedupe by
+    (machine, type, first_seen, last_seen).
+  - live alerts never resolved; added resolution for idle (returns to cutting/off) and
+    overload (clears at ≤90 % rated hysteresis), and runs already broken before the latest
+    reading are recorded as incidents not live pages.
+  - digest counted alerts by wall-clock second (same-second ambiguity) and summed whole
+    segments overlapping the window; now uses per-user `alert_deliveries.delivered=0` and
+    time pro-rata overlap.
+  - corrections with no timestamp were invisible to reports; now default to current time,
+    `kwh_delta` and reason are validated, and voiding uses an exact Decimal reversing row
+    via `POST /corrections/{id}/void` (UI updated).
+  - `/faults` counts were derived from a limited list; now grouped in SQL.
+  - report endpoints validate shift/date/week (400 instead of 500).
+  - confirmed via 45 regression assertions + DB immutability trigger test (raw_packets,
+    alert_events, corrections UPDATE/DELETE blocked).

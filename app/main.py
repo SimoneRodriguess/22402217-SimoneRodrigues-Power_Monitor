@@ -6,6 +6,8 @@ import asyncio
 import json
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 
 from fastapi import FastAPI, Request, Response, HTTPException, Depends
 from fastapi.responses import FileResponse
@@ -273,27 +275,62 @@ class Correction(BaseModel):
 
 @app.post("/corrections")
 def corrections(body: Correction, user=Depends(require("correct"))):
-    ts = pipeline.parse_ts(body.ts) if body.ts else None
-    ts_epoch = int(ts.timestamp()) if ts else None
+    try:
+        delta = Decimal(body.kwh_delta)
+    except InvalidOperation:
+        raise HTTPException(400, "kwh_delta must be a number")
+    if not body.reason.strip():
+        raise HTTPException(400, "reason is required")
+    ts = pipeline.parse_ts(body.ts) if body.ts else datetime.now(timezone.utc)
+    ts_epoch = int(ts.timestamp())
     actor = user["user_id"]
     conn.execute(
         "INSERT INTO corrections (machine_id, ts_utc, ts_epoch, kwh_delta, reason, actor, created_at)"
         " VALUES (?,?,?,?,?,?,?)",
-        (body.machine_id, pipeline.iso(ts) if ts else None, ts_epoch,
-         str(body.kwh_delta), body.reason, actor, now_iso()))
+        (body.machine_id, pipeline.iso(ts), ts_epoch,
+         str(delta), body.reason.strip(), actor, now_iso()))
     dbm.audit(conn, actor, "correction",
-              f'{body.machine_id} {body.kwh_delta} kWh: {body.reason}')
+              f'{body.machine_id} {delta} kWh: {body.reason}')
     return {"ok": True}
+
+
+@app.post("/corrections/{corr_id}/void")
+def void_correction(corr_id: int, user=Depends(require("correct"))):
+    """Void a correction by appending an exact reversing row (never deletes)."""
+    orig = conn.execute("SELECT * FROM corrections WHERE id=?", (corr_id,)).fetchone()
+    if orig is None:
+        raise HTTPException(404, "correction not found")
+    if orig["reverses_id"] is not None:
+        raise HTTPException(400, "a reversing entry cannot be voided")
+    if conn.execute("SELECT 1 FROM corrections WHERE reverses_id=?", (corr_id,)).fetchone():
+        raise HTTPException(400, "correction already voided")
+    delta = -Decimal(orig["kwh_delta"])
+    actor = user["user_id"]
+    conn.execute(
+        "INSERT INTO corrections (machine_id, ts_utc, ts_epoch, kwh_delta, reason, actor, created_at, reverses_id)"
+        " VALUES (?,?,?,?,?,?,?,?)",
+        (orig["machine_id"], orig["ts_utc"], orig["ts_epoch"], str(delta),
+         f"reversing entry (void correction #{corr_id})", actor, now_iso(), corr_id))
+    dbm.audit(conn, actor, "correction_void", f"correction #{corr_id} reversed by {delta} kWh")
+    return {"ok": True, "reverses_id": corr_id}
 
 
 @app.get("/reports/shift")
 def report_shift(date: str, shift: str, user=Depends(require("reports"))):
-    return reports.shift_report(conn, date, shift)
+    if shift not in ("A", "B", "C"):
+        raise HTTPException(400, "shift must be A, B or C")
+    try:
+        return reports.shift_report(conn, date, shift)
+    except ValueError:
+        raise HTTPException(400, "date must be YYYY-MM-DD")
 
 
 @app.get("/reports/top-wasters")
 def report_top(date: str = None, shift: str = None, week: str = None, user=Depends(require("reports"))):
-    return {"top_wasters": reports.top_wasters(conn, date, shift, week)}
+    try:
+        return {"top_wasters": reports.top_wasters(conn, date, shift, week)}
+    except ValueError:
+        raise HTTPException(400, "week must be YYYY-Www")
 
 
 class ShiftEmail(BaseModel):
@@ -332,16 +369,13 @@ def manager_email_weekly(body: WeeklyEmail, user=Depends(require("reports"))):
 def faults(user=Depends(require("maintenance"))):
     evs = [dict(r) for r in conn.execute(
         "SELECT * FROM fault_events ORDER BY ts_epoch DESC LIMIT 200")]
-    counts = {}
-    for e in evs:
-        k = e["meter_id"]
-        c = counts.setdefault(k, {"meter_id": k, "machine_id": e["machine_id"], "count": 0})
-        c["count"] += 1
+    by_meter = [dict(r) for r in conn.execute(
+        "SELECT meter_id, machine_id, COUNT(*) AS count FROM fault_events"
+        " GROUP BY meter_id, machine_id ORDER BY meter_id")]
     raw = [dict(r) for r in conn.execute(
         "SELECT packet_id, meter_id, ts_utc, kw, kwh_total FROM raw_packets WHERE is_fault=1"
         " ORDER BY ts_epoch DESC LIMIT 100")]
-    return {"by_meter": sorted(counts.values(), key=lambda x: x["meter_id"]),
-            "fault_packets": raw, "events": evs}
+    return {"by_meter": by_meter, "fault_packets": raw, "events": evs}
 
 
 @app.get("/assignments")

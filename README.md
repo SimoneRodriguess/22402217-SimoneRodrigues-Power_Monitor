@@ -94,5 +94,5 @@ Composio email adapter makes an outbound call when configured.
 - `GET/PUT /me/prefs`, `POST /me/digest`, `GET /me/notifications`
 - `GET /reports/shift?date=&shift=`, `GET /reports/top-wasters?date=&shift=` (or `?week=`)
 - `POST /manager/email-shift` `{date, shift}`, `POST /manager/email-weekly` `{week?}`
-- `GET /faults`, `GET /assignments`, `POST /corrections`, `GET /admin/overview`
+- `GET /faults`, `GET /assignments`, `POST /corrections`, `POST /corrections/{id}/void`, `GET /admin/overview`
 - `GET /audit`, `POST /demo/replay`, `GET /health`

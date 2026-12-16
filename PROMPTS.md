@@ -148,6 +148,15 @@ verbatim, in order, including short/failed ones. Date: 2026-12-16.
 > via a composio integration of mails triggered every shift. and a separate email of the
 > top 3 triggered every week.
 
+### P-019
+> run a bugbot over this. check for any issues with calculations and the functioning.
+> Solve the same reliably. ensure that trust is maintained throughtout. the duplicates,
+> energy spikes, etc are handled and that per user display etc is handled as well
+
+### P-020
+> Also do not over engineer the solutions, ensure good coding practices are followed and
+> that the fixes do not cause regressions in the code that already exists
+
 ---
 
 ## Failed / corrective exchanges

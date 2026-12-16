@@ -55,25 +55,44 @@ def _fmt_local(ts_iso: str) -> str:
         return ts_iso
 
 
-def build_digest(conn, since_iso: str, until_iso: str) -> dict:
+def build_digest(conn, since_iso: str, until_iso: str, user_id: str | None = None) -> dict:
     """Complete report of what happened while alerts were suppressed (or on demand)."""
     until_iso = until_iso or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     since_iso = since_iso or until_iso
     since_e = int(datetime.fromisoformat(since_iso.replace("Z", "+00:00")).timestamp())
     until_e = int(datetime.fromisoformat(until_iso.replace("Z", "+00:00")).timestamp())
 
-    # alerts *raised* during the suppressed window (wall-clock raise time, not packet time)
-    alerts = [dict(r) for r in conn.execute(
-        "SELECT * FROM alerts WHERE source='live' AND created_at >= ? ORDER BY created_at",
-        (since_iso,))]
+    # live alerts *raised* during the suppressed window. Per-user delivery flags avoid
+    # same-second ambiguity: delivered=0 means this user was not paged when it was raised.
+    if user_id:
+        alerts = [dict(r) for r in conn.execute(
+            "SELECT a.* FROM alerts a JOIN alert_deliveries d"
+            " ON d.alert_id = a.id AND d.user_id = ?"
+            " WHERE a.source='live' AND d.delivered = 0"
+            " AND a.created_at >= ? AND a.created_at <= ? ORDER BY a.created_at",
+            (user_id, since_iso, until_iso))]
+    else:
+        alerts = [dict(r) for r in conn.execute(
+            "SELECT * FROM alerts WHERE source='live' AND created_at >= ? AND created_at <= ? ORDER BY created_at",
+            (since_iso, until_iso))]
 
     segs = conn.execute(
         "SELECT * FROM energy_segments WHERE ts_start_epoch < ? AND ts_end_epoch > ?",
         (until_e, since_e)).fetchall()
-    kwh = sum((Decimal(s["kwh"]) for s in segs), Decimal(0))
-    cost = sum((Decimal(s["cost"]) for s in segs), Decimal(0))
-    idle_kwh = sum((Decimal(s["kwh"]) for s in segs if s["idle"]), Decimal(0))
-    idle_cost = sum((Decimal(s["cost"]) for s in segs if s["idle"]), Decimal(0))
+    # pro-rate segments that only partially overlap the window (no over-counting)
+    kwh = cost = idle_kwh = idle_cost = Decimal(0)
+    for s in segs:
+        dur = int(s["ts_end_epoch"]) - int(s["ts_start_epoch"])
+        ov0 = max(int(s["ts_start_epoch"]), since_e)
+        ov1 = min(int(s["ts_end_epoch"]), until_e)
+        if dur <= 0 or ov1 <= ov0:
+            continue
+        frac = Decimal(ov1 - ov0) / Decimal(dur)
+        sk = Decimal(s["kwh"]) * frac
+        sc = Decimal(s["cost"]) * frac
+        kwh += sk; cost += sc
+        if s["idle"]:
+            idle_kwh += sk; idle_cost += sc
 
     by_type: dict = {}
     for a in alerts:
@@ -175,7 +194,7 @@ def already_sent(conn, kind: str, period_key: str) -> bool:
 
 
 def send_digest(conn, user_id: str, kind: str, since_iso: str, until_iso: str | None):
-    digest = build_digest(conn, since_iso, until_iso)
+    digest = build_digest(conn, since_iso, until_iso, user_id)
     subject = {
         "alerts_re_enabled": "Unit-2 Power Monitor — report while alerts were OFF",
         "night_mode_off": "Good morning — Unit-2 report while night mode was ON",
