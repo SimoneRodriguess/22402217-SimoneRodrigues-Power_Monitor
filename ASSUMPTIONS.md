@@ -40,9 +40,15 @@ revisit-able; where a stakeholder statement is ambiguous, the reading chosen is 
 
 ## System
 
-- **A11. One process, one SQLite file (WAL).** The plant runs one Linux box; volume is
-  12 machines at plant-scale cadence. Postgres would also work but adds ops for no trust
-  benefit in this slice.
+- **A11. One box, SQLite (WAL mode).** Only 12 CNC meters — Postgres is not required
+  (SD-17). SQLite is persistent, zero-ops on one Linux box, and still enforces the
+  trust-critical constructs natively: partial indexes, `BEFORE UPDATE/DELETE` triggers,
+  JSON payload storage, and a trigger-based overlap guard.
+- **A11b. Database-level immutability:** `raw_packets` triggers block `UPDATE`/`DELETE`
+  (SQLite has no `TRUNCATE`; the `DELETE` trigger covers full-table deletion attempts);
+  `meter_assignments` overlap is prevented by a trigger guard (SQLite equivalent of an
+  exclusion constraint); `corrections` and `alert_events` are append-only with reversing
+  rows for voids.
 - **A12. Auth is simple**: users are pre-seeded (Ramesh 1111 …), the API accepts a user id
   for ack/adjustment actions. No password infra in this slice; roles are recorded with
   actions for the audit trail.
@@ -58,6 +64,21 @@ revisit-able; where a stakeholder statement is ambiguous, the reading chosen is 
 
 ## Out of scope for the slice (stated, not hidden)
 
-- No historical paging/replay of alerts, no email/SMS channel, no multi-plant.
+- No historical paging/replay of alerts, no multi-plant.
 - No user management UI; no password auth.
 - No long-term downsampling/rollup beyond what reports need.
+- No real SMS/webhook gateway: an **adapter interface** exists (LAN-only), but no cloud
+  push (per Prakash's constraint). Delivery is in-app inbox + sound.
+
+## Additional design-rule assumptions (from stakeholder review)
+
+- **A17. State classification uses average kW per interval** (`kWh ÷ hours`) against
+  per-machine thresholds, not instantaneous samples.
+- **A18. Low-confidence state:** when the underlying data gap exceeds 30 minutes, the
+  state is flagged low-confidence and the report shows the coverage impact.
+- **A19. Overload hysteresis:** the overload alert clears only when `kw` falls back to
+  ≤ 90 % of `rated_max` (prevents flapping around the threshold).
+- **A20. Trip debounce:** running → Off transitions debounce 60 s before firing; a
+  reset caused by a *swapped meter ID* is explicitly not a trip.
+- **A21. Meter fault threshold:** fires after N consecutive fault packets; N is
+  configuration (default 3).
